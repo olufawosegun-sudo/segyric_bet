@@ -21,7 +21,7 @@
         <div class="absolute -inset-1 bg-gradient-to-r from-accent/20 via-neon-blue/10 to-accent/20 rounded-3xl blur-xl opacity-50"></div>
 
         {{-- Login Card --}}
-        <div class="relative glass rounded-3xl p-8 sm:p-10 neon-border">
+        <div class="relative glass-ultra rounded-3xl p-8 sm:p-10 border border-white/[0.08]">
             {{-- Header --}}
             <div class="text-center mb-8">
                 <a href="{{ url('/') }}" class="inline-flex items-center gap-2 mb-6 group">
@@ -37,23 +37,33 @@
                 <p class="text-sm text-gray-400">Log in to continue your winning streak</p>
             </div>
 
+            {{-- Success Message --}}
+            @if(session('success'))
+                <div class="mb-6 p-4 rounded-xl bg-green-500/10 border border-green-500/20 text-green-400 text-sm font-medium flex items-center gap-3 animate-fade-in">
+                    <div class="w-8 h-8 rounded-lg bg-green-500/20 flex items-center justify-center flex-shrink-0">
+                        <i class="fas fa-check text-green-500"></i>
+                    </div>
+                    {{ session('success') }}
+                </div>
+            @endif
+
             {{-- Login Form --}}
-            <form method="POST" action="#" class="space-y-5">
+            <form method="POST" action="{{ route('login.submit') }}" class="space-y-5">
                 @csrf
 
-                {{-- Email Input --}}
+                {{-- Email, Phone or Username Input --}}
                 <div>
-                    <label for="email" class="block text-xs font-semibold text-gray-400 uppercase tracking-wider mb-2">Email Address</label>
+                    <label for="login_input" class="block text-xs font-semibold text-gray-400 uppercase tracking-wider mb-2">Username, Email or Phone Number</label>
                     <div class="relative">
                         <div class="absolute inset-y-0 left-0 flex items-center pl-4 pointer-events-none">
-                            <i class="fas fa-envelope text-gray-500 text-sm"></i>
+                            <i class="fas fa-user text-gray-500 text-sm"></i>
                         </div>
-                        <input type="email" id="email" name="email" required
+                        <input type="text" id="login_input" name="login_input" required
+                            value="{{ old('login_input') }}"
                             class="w-full pl-11 pr-4 py-3.5 rounded-xl input-dark text-sm text-white placeholder-gray-500 font-medium"
-                            placeholder="you@example.com">
+                            placeholder="username, email, or phone number">
                     </div>
-                    {{-- Validation error placeholder --}}
-                    @error('email')
+                    @error('login_input')
                         <p class="text-xs text-red-400 mt-1.5 flex items-center gap-1">
                             <i class="fas fa-exclamation-circle text-[10px]"></i> {{ $message }}
                         </p>
@@ -97,7 +107,7 @@
                     </a>
                 </div>
 
-                {{-- Login Button --}}
+                {{-- Submit Button --}}
                 <button type="submit" class="w-full py-3.5 rounded-xl btn-primary text-sm font-bold flex items-center justify-center gap-2 group">
                     Log In
                     <i class="fas fa-arrow-right text-xs group-hover:translate-x-1 transition-transform duration-200"></i>
@@ -111,18 +121,13 @@
                 <div class="flex-1 h-px bg-white/5"></div>
             </div>
 
-            {{-- Social Login --}}
-            <div class="grid grid-cols-3 gap-3">
-                <button class="flex items-center justify-center gap-2 py-3 rounded-xl bg-white/5 border border-white/5 text-gray-400 hover:text-white hover:bg-white/10 hover:border-white/10 transition-smooth group">
-                    <i class="fab fa-google text-sm group-hover:text-red-400 transition-colors"></i>
-                </button>
-                <button class="flex items-center justify-center gap-2 py-3 rounded-xl bg-white/5 border border-white/5 text-gray-400 hover:text-white hover:bg-white/10 hover:border-white/10 transition-smooth group">
-                    <i class="fab fa-apple text-sm group-hover:text-white transition-colors"></i>
-                </button>
-                <button class="flex items-center justify-center gap-2 py-3 rounded-xl bg-white/5 border border-white/5 text-gray-400 hover:text-white hover:bg-white/10 hover:border-white/10 transition-smooth group">
-                    <i class="fab fa-facebook-f text-sm group-hover:text-blue-400 transition-colors"></i>
-                </button>
-            </div>
+            {{-- Google OAuth Button --}}
+            <a href="{{ route('google.redirect') }}" class="flex items-center justify-center gap-3 w-full py-3.5 px-4 rounded-xl bg-white/5 border border-white/10 text-white hover:text-white hover:bg-white/10 hover:border-accent/40 transition-smooth group font-semibold text-sm shadow-lg shadow-black/20">
+                <div class="w-6 h-6 rounded-lg bg-white/10 flex items-center justify-center group-hover:bg-white/20 transition-colors">
+                    <i class="fab fa-google text-red-400 text-sm group-hover:scale-110 transition-transform"></i>
+                </div>
+                Continue with Google
+            </a>
 
             {{-- Sign Up Link --}}
             <p class="text-center text-sm text-gray-400 mt-8">

@@ -35,4 +35,23 @@ return [
         ],
     ],
 
+    'google' => [
+        'client_id' => env('GOOGLE_CLIENT_ID'),
+        'client_secret' => env('GOOGLE_CLIENT_SECRET'),
+        'redirect' => env('GOOGLE_REDIRECT_URI', '/auth/google/callback'),
+    ],
+
+    'stripe' => [
+        'key' => env('STRIPE_KEY'),
+        'secret' => env('STRIPE_SECRET'),
+        'webhook_secret' => env('STRIPE_WEBHOOK_SECRET'),
+    ],
+
+    'truelayer' => [
+        'base_url' => env('TRUELAYER_BASE_URL', 'https://api.truelayer-sandbox.com'),
+        'client_id' => env('TRUELAYER_CLIENT_ID', ''),
+        'client_secret' => env('TRUELAYER_CLIENT_SECRET', ''),
+        'merchant_account_id' => env('TRUELAYER_MERCHANT_ACCOUNT_ID', ''),
+    ],
+
 ];

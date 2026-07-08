@@ -1,211 +1,432 @@
 {{-- ============================================================ --}}
-{{-- SEGYRIC BET — Dashboard Sidebar                             --}}
+{{-- SEGYRICBET — Premium Sports Sidebar Navigation               --}}
 {{-- ============================================================ --}}
 
-{{-- Desktop Sidebar --}}
-<aside class="hidden lg:flex flex-col w-64 min-h-[calc(100vh-4rem)] glass-strong border-r border-white/5 flex-shrink-0" id="desktopSidebar">
+@php
+    if (!function_exists('resolveSportMeta')) {
+        function resolveSportMeta($sportKeyRaw) {
+            $sportKeyRaw = strtolower($sportKeyRaw);
+            
+            // Extract base name
+            $parts = explode('_', $sportKeyRaw);
+            $base = $parts[0];
+            
+            // Unified mapping dictionary
+            $mapping = [
+                'soccer' => [
+                    'name' => 'Football',
+                    'key' => 'football',
+                    'emoji' => '⚽',
+                    'icon' => 'fa-futbol'
+                ],
+                'football' => [
+                    'name' => 'Football',
+                    'key' => 'football',
+                    'emoji' => '⚽',
+                    'icon' => 'fa-futbol'
+                ],
+                'basketball' => [
+                    'name' => 'Basketball',
+                    'key' => 'basketball',
+                    'emoji' => '🏀',
+                    'icon' => 'fa-basketball-ball'
+                ],
+                'tennis' => [
+                    'name' => 'Tennis',
+                    'key' => 'tennis',
+                    'emoji' => '🎾',
+                    'icon' => 'fa-table-tennis'
+                ],
+                'cricket' => [
+                    'name' => 'Cricket',
+                    'key' => 'cricket',
+                    'emoji' => '🏏',
+                    'icon' => 'fa-baseball-ball'
+                ],
+                'rugby' => [
+                    'name' => 'Rugby',
+                    'key' => 'rugby',
+                    'emoji' => '🏉',
+                    'icon' => 'fa-solid fa-rugby-ball'
+                ],
+                'baseball' => [
+                    'name' => 'Baseball',
+                    'key' => 'baseball',
+                    'emoji' => '⚾',
+                    'icon' => 'fa-baseball-ball'
+                ],
+                'icehockey' => [
+                    'name' => 'Ice Hockey',
+                    'key' => 'ice-hockey',
+                    'emoji' => '🏒',
+                    'icon' => 'fa-hockey-puck'
+                ],
+                'hockey' => [
+                    'name' => 'Hockey',
+                    'key' => 'ice-hockey',
+                    'emoji' => '🏒',
+                    'icon' => 'fa-hockey-puck'
+                ],
+                'americanfootball' => [
+                    'name' => 'American Football',
+                    'key' => 'american-football',
+                    'emoji' => '🏈',
+                    'icon' => 'fa-solid fa-football-ball'
+                ],
+                'golf' => [
+                    'name' => 'Golf',
+                    'key' => 'golf',
+                    'emoji' => '⛳',
+                    'icon' => 'fa-golf-ball'
+                ],
+                'mma' => [
+                    'name' => 'MMA',
+                    'key' => 'mma',
+                    'emoji' => '🥊',
+                    'icon' => 'fa-solid fa-fist-raised'
+                ],
+                'boxing' => [
+                    'name' => 'Boxing',
+                    'key' => 'boxing',
+                    'emoji' => '🥊',
+                    'icon' => 'fa-solid fa-fist-raised'
+                ],
+                'esports' => [
+                    'name' => 'Esports',
+                    'key' => 'esports',
+                    'emoji' => '🎮',
+                    'icon' => 'fa-gamepad'
+                ],
+                'aussierules' => [
+                    'name' => 'Aussie Rules',
+                    'key' => 'aussie-rules',
+                    'emoji' => '🏉',
+                    'icon' => 'fa-solid fa-rugby-ball'
+                ],
+                'rugbyleague' => [
+                    'name' => 'Rugby League',
+                    'key' => 'rugby-league',
+                    'emoji' => '🏉',
+                    'icon' => 'fa-solid fa-rugby-ball'
+                ],
+                'politics' => [
+                    'name' => 'Politics',
+                    'key' => 'politics',
+                    'emoji' => '🏛️',
+                    'icon' => 'fa-solid fa-landmark'
+                ],
+                'tabletennis' => [
+                    'name' => 'Table Tennis',
+                    'key' => 'table-tennis',
+                    'emoji' => '🏓',
+                    'icon' => 'fa-table-tennis'
+                ],
+                'virtualfootball' => [
+                    'name' => 'vFootball',
+                    'key' => 'virtual-football',
+                    'emoji' => '🏟️',
+                    'icon' => 'fa-solid fa-desktop'
+                ],
+                'efootball' => [
+                    'name' => 'eFootball',
+                    'key' => 'efootball',
+                    'emoji' => '🎮',
+                    'icon' => 'fa-gamepad'
+                ],
+                'ebasketball' => [
+                    'name' => 'eBasketball',
+                    'key' => 'ebasketball',
+                    'emoji' => '🎮',
+                    'icon' => 'fa-gamepad'
+                ],
+                'handball' => [
+                    'name' => 'Handball',
+                    'key' => 'handball',
+                    'emoji' => '🤾',
+                    'icon' => 'fa-solid fa-hands'
+                ],
+                'volleyball' => [
+                    'name' => 'Volleyball',
+                    'key' => 'volleyball',
+                    'emoji' => '🏐',
+                    'icon' => 'fa-solid fa-volleyball-ball'
+                ],
+                'darts' => [
+                    'name' => 'Darts',
+                    'key' => 'darts',
+                    'emoji' => '🎯',
+                    'icon' => 'fa-solid fa-bullseye'
+                ]
+            ];
 
-    {{-- User Profile Card --}}
-    <div class="p-5 border-b border-white/5">
+            if (isset($mapping[$base])) {
+                return $mapping[$base];
+            }
+            
+            // Dynamic fallback for any other sport key from the API
+            $prettyName = ucfirst($base);
+            $prettyName = preg_replace('/(?<!^)(?=[A-Z])/', ' ', $prettyName);
+            
+            return [
+                'name' => $prettyName,
+                'key' => strtolower(str_replace(' ', '-', $prettyName)),
+                'emoji' => '🏆',
+                'icon' => 'fa-trophy'
+            ];
+        }
+    }
+
+    $sidebarLiveMatches = \Illuminate\Support\Facades\DB::table('live_matches')->get();
+    
+    // Group matches by the broad sport name parsed from the raw sport_key
+    $sportsGroups = [];
+    foreach ($sidebarLiveMatches as $match) {
+        $meta = resolveSportMeta($match->sport_key);
+        $sportKey = $meta['key'];
+        
+        if (!isset($sportsGroups[$sportKey])) {
+            $sportsGroups[$sportKey] = [
+                'name' => $meta['name'],
+                'key' => $sportKey,
+                'icon' => $meta['icon'],
+                'emoji' => $meta['emoji'],
+                'count' => 0,
+                'leagues' => []
+            ];
+        }
+        $sportsGroups[$sportKey]['count']++;
+        if (!in_array($match->sport_title, $sportsGroups[$sportKey]['leagues'])) {
+            $sportsGroups[$sportKey]['leagues'][] = $match->sport_title;
+        }
+    }
+    
+    $finalSports = [];
+    foreach ($sportsGroups as $sportKey => $group) {
+        // Sort leagues alphabetically
+        $leagues = $group['leagues'];
+        sort($leagues);
+        
+        $finalSports[] = [
+            'name' => $group['name'],
+            'key' => $group['key'],
+            'icon' => $group['icon'],
+            'emoji' => $group['emoji'],
+            'count' => $group['count'],
+            'leagues' => $leagues,
+            'favorite' => in_array($group['name'], ['Football', 'Basketball', 'Esports']),
+        ];
+    }
+    
+    // Sort final sports list alphabetically by name
+    usort($finalSports, function($a, $b) {
+        return strcasecmp($a['name'], $b['name']);
+    });
+    
+    // Fallback if empty
+    if (empty($finalSports)) {
+        $finalSports = [
+            ['name' => 'Football', 'key' => 'football', 'icon' => 'fa-futbol', 'emoji' => '⚽', 'count' => 0, 'leagues' => [], 'favorite' => true],
+            ['name' => 'Basketball', 'key' => 'basketball', 'icon' => 'fa-basketball-ball', 'emoji' => '🏀', 'count' => 0, 'leagues' => [], 'favorite' => true],
+            ['name' => 'Tennis', 'key' => 'tennis', 'icon' => 'fa-table-tennis', 'emoji' => '🎾', 'count' => 0, 'leagues' => [], 'favorite' => false],
+            ['name' => 'Esports', 'key' => 'esports', 'icon' => 'fa-gamepad', 'emoji' => '🎮', 'count' => 0, 'leagues' => [], 'favorite' => true]
+        ];
+    }
+@endphp
+
+@auth
+    @php
+        $sidebarUser = auth()->user();
+        $sidebarWallet = \Illuminate\Support\Facades\DB::table('wallets')->where('user_id', $sidebarUser->id)->first();
+        $sidebarBalance = $sidebarWallet ? ($sidebarWallet->balance + $sidebarWallet->bonus_balance) : 0;
+        
+        $symbols = [
+            'USD' => '$', 'EUR' => '€', 'GBP' => '£', 'NGN' => '₦', 'GHS' => 'GH₵', 'KES' => 'KSh',
+            'ZAR' => 'R', 'CAD' => 'C$', 'AUD' => 'A$', 'INR' => '₹', 'JPY' => '¥', 'CNY' => '¥',
+            'BRL' => 'R$', 'MXN' => '$', 'ARS' => '$', 'RUB' => '₽', 'TRY' => '₺', 'SAR' => '﷼',
+            'AED' => 'د.إ', 'CHF' => 'CHF', 'SGD' => 'S$', 'NZD' => 'NZ$', 'EGP' => 'E£', 'MAD' => 'MAD',
+            'UGX' => 'USh', 'TZS' => 'TSh', 'ZMW' => 'ZK', 'RWF' => 'FRw', 'XAF' => 'FCFA', 'XOF' => 'CFA',
+            'AOA' => 'Kz', 'MZN' => 'MT', 'BWP' => 'P', 'NAD' => 'N$', 'ZWL' => 'Z$', 'MWK' => 'MK',
+            'MGA' => 'Ar', 'MUR' => '₨', 'SCR' => '₨', 'DZD' => 'د.ج', 'TND' => 'د.ت', 'LYD' => 'ل.د',
+            'SDG' => 'ج.س.', 'ETB' => 'Br', 'SOS' => 'Sh.So.', 'DJF' => 'Fdj', 'ERN' => 'Nfk',
+        ];
+        $sidebarSymbol = $symbols[strtoupper($sidebarUser->currency)] ?? $sidebarUser->currency;
+    @endphp
+@endauth
+
+<script>
+    document.addEventListener('alpine:init', () => {
+        Alpine.data('sidebarComponent', () => ({
+            searchQuery: '',
+            favorites: ['Football', 'Basketball', 'Esports'],
+            sports: @json($finalSports),
+            openDropdown: null,
+            toggleFavorite(sportName) {
+                if (this.favorites.includes(sportName)) {
+                    this.favorites = this.favorites.filter(function(x) { return x !== sportName; });
+                } else {
+                    this.favorites.push(sportName);
+                }
+            },
+            toggleDropdown(sportKey) {
+                this.openDropdown = (this.openDropdown === sportKey) ? null : sportKey;
+            },
+            filteredSports() {
+                var query = this.searchQuery.toLowerCase();
+                return this.sports.filter(function(sport) {
+                    return sport.name.toLowerCase().indexOf(query) !== -1;
+                });
+            }
+        }));
+    });
+</script>
+<aside 
+    x-data="sidebarComponent"
+    class="hidden lg:flex flex-col w-64 min-h-[calc(100vh-5rem)] bg-cosmic-navy/30 border-r border-white/[0.06] flex-shrink-0" 
+    id="desktopSidebar"
+>
+
+    {{-- User VIP Wallet Card --}}
+    @auth
+    <div class="p-5 border-b border-white/[0.06]">
         <div class="flex items-center gap-3 mb-4">
-            <div class="w-11 h-11 rounded-xl bg-gradient-to-br from-accent to-neon-blue flex items-center justify-center shadow-lg shadow-accent/20">
-                <span class="text-sm font-bold text-primary">SU</span>
+            <div class="relative w-10 h-10 rounded-xl bg-gradient-to-br from-accent to-cyber-blue flex items-center justify-center shadow-lg shadow-accent/15">
+                <span class="text-sm font-black text-deep-space">{{ strtoupper(substr($sidebarUser->username, 0, 2)) }}</span>
+                <span class="absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full bg-gold text-[8px] font-black text-deep-space flex items-center justify-center shadow shadow-black">V3</span>
             </div>
             <div class="flex-1 min-w-0">
-                <p class="text-sm font-semibold text-white truncate">Segyric User</p>
-                <p class="text-xs text-gray-400 truncate">VIP Level 3 <i class="fas fa-crown text-yellow-500 text-[10px] ml-0.5"></i></p>
+                <p class="text-xs font-semibold text-white truncate">{{ $sidebarUser->username }}</p>
+                <p class="text-[10px] text-text-secondary">VIP Level 3 Operator</p>
             </div>
-            <span class="w-2.5 h-2.5 rounded-full bg-accent shadow-sm shadow-accent/50"></span>
+            <span class="w-2.5 h-2.5 rounded-full bg-accent shadow shadow-accent/50 animate-pulse"></span>
         </div>
 
-        {{-- Wallet Quick View --}}
-        <div class="p-3 rounded-xl bg-gradient-to-r from-accent/10 to-neon-blue/5 border border-accent/10">
-            <div class="flex items-center justify-between mb-1">
-                <span class="text-[10px] uppercase tracking-wider text-gray-400 font-medium">Balance</span>
-                <i class="fas fa-eye text-[10px] text-gray-500 cursor-pointer hover:text-accent transition-colors"></i>
+        {{-- Balances Quick view panel --}}
+        <div class="p-3.5 rounded-xl glass-subtle relative overflow-hidden group">
+            <div class="absolute -right-6 -bottom-6 w-16 h-16 bg-accent/[0.06] rounded-full blur-xl group-hover:bg-accent/10 transition-colors"></div>
+            <div class="flex items-center justify-between mb-1.5">
+                <span class="text-[9px] uppercase tracking-wider text-text-secondary font-bold">TOTAL BALANCE</span>
+                <i class="fas fa-eye text-[9px] text-text-secondary hover:text-accent cursor-pointer transition-colors"></i>
             </div>
-            <p class="text-lg font-bold text-white">₦125,430<span class="text-sm text-gray-400">.50</span></p>
-            <div class="flex gap-2 mt-2.5">
-                <button class="flex-1 py-1.5 rounded-lg btn-primary text-xs">
-                    <i class="fas fa-plus mr-1"></i> Deposit
-                </button>
-                <button class="flex-1 py-1.5 rounded-lg bg-white/5 text-gray-300 text-xs font-semibold border border-white/5 hover:border-accent/30 hover:text-accent transition-smooth">
-                    <i class="fas fa-arrow-up mr-1"></i> Withdraw
-                </button>
+            <p class="text-lg font-display font-black text-white">
+                {{ $sidebarSymbol }}{{ number_format($sidebarBalance, 2) }}
+            </p>
+            <div class="flex gap-2 mt-3">
+                <a href="{{ route('wallet.deposit') }}" class="flex-1 py-1.5 rounded-lg bg-accent text-deep-space text-[10px] font-black uppercase text-center hover:bg-accent-dark transition-colors">
+                    Deposit
+                </a>
+                <a href="{{ route('wallet.withdraw') }}" class="flex-1 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-white text-[10px] font-bold uppercase text-center border border-white/10 transition-colors">
+                    Withdraw
+                </a>
             </div>
         </div>
     </div>
+    @endauth
 
-    {{-- Navigation Menu --}}
-    <nav class="flex-1 overflow-y-auto py-3 px-3 space-y-0.5">
+    {{-- Sports Navigation Container --}}
+    <div class="flex-1 overflow-y-auto px-4 py-4 space-y-4">
+        
+        {{-- Search Within Sports --}}
+        <div class="relative">
+            <input 
+                type="text" 
+                placeholder="Search sports..." 
+                x-model="searchQuery"
+                class="w-full pl-8 pr-3 py-2 rounded-xl input-dark text-xs placeholder-text-secondary/50"
+            >
+            <i class="fas fa-search absolute left-2.5 top-2.5 text-[10px] text-text-secondary/60"></i>
+        </div>
 
-        <p class="text-[10px] uppercase tracking-widest text-gray-500 font-semibold px-3 pt-2 pb-2">Main Menu</p>
-
-        <a href="{{ url('/dashboard') }}" class="sidebar-link flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-smooth
-            {{ request()->is('dashboard') ? 'bg-accent/10 text-accent border border-accent/20 shadow-sm shadow-accent/5' : 'text-gray-400 hover:text-white hover:bg-white/5' }}">
-            <div class="w-8 h-8 rounded-lg {{ request()->is('dashboard') ? 'bg-accent/20' : 'bg-white/5' }} flex items-center justify-center transition-smooth">
-                <i class="fas fa-chart-pie text-xs {{ request()->is('dashboard') ? 'text-accent' : 'text-gray-500' }}"></i>
+        {{-- AI Matches recommendation card --}}
+        <div class="p-3 rounded-xl glass-subtle border-accent/15">
+            <div class="flex items-center gap-1.5 text-[9px] uppercase font-bold text-accent tracking-wider mb-1">
+                <i class="fas fa-brain text-xs animate-bounce-subtle"></i> <span>AI RECOMMENDATIONS</span>
             </div>
-            Dashboard
-            {{ request()->is('dashboard') ? '' : '' }}
-        </a>
+            <p class="text-[10px] text-white font-semibold">Arsenal Win vs Liverpool</p>
+            <p class="text-[9px] text-text-secondary mt-0.5">Win probability: 88% | Odds: 1.75</p>
+        </div>
 
-        <a href="#" class="sidebar-link flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-gray-400 hover:text-white hover:bg-white/5 transition-smooth">
-            <div class="w-8 h-8 rounded-lg bg-white/5 flex items-center justify-center">
-                <i class="fas fa-ticket-alt text-xs text-gray-500"></i>
+        {{-- 1. Favorites List --}}
+        <div x-show="favorites.length > 0 && searchQuery === ''" class="space-y-1">
+            <span class="text-[9px] uppercase tracking-widest text-text-secondary font-black block mb-2 px-1">🌟 PERSONALIZED FAVORITES</span>
+            <template x-for="sport in sports.filter(s => favorites.includes(s.name))" :key="sport.key">
+                <div class="space-y-1">
+                    <div class="flex items-center justify-between group">
+                        <a 
+                            href="#" 
+                            @click.prevent="toggleDropdown(sport.key); $dispatch('change-sport-filter', { sport: sport.key, league: 'all' })"
+                            class="flex-1 flex items-center gap-3 px-3 py-2 rounded-lg text-xs font-semibold text-white hover:bg-white/5 transition-colors"
+                        >
+                            <span x-text="sport.emoji"></span>
+                            <span x-text="sport.name"></span>
+                            <i x-show="sport.leagues && sport.leagues.length > 0" class="fas fa-chevron-down text-[8px] opacity-50 transition-transform duration-200" :class="{'rotate-180': openDropdown === sport.key}"></i>
+                            <span class="ml-auto text-[9px] text-accent font-bold" x-text="sport.count"></span>
+                        </a>
+                        <button @click="toggleFavorite(sport.name)" class="px-2 text-text-secondary hover:text-accent opacity-50 group-hover:opacity-100 transition-all">
+                            <i class="fas fa-star text-[10px] text-accent"></i>
+                        </button>
+                    </div>
+                    
+                    {{-- Dropdown Container --}}
+                    <div x-show="openDropdown === sport.key" x-transition class="pl-8 pr-2 py-1 space-y-1 bg-secondary/15 rounded-lg border border-white/5">
+                        <template x-for="league in sport.leagues" :key="league">
+                            <a 
+                                href="#" 
+                                @click.prevent.stop="$dispatch('change-sport-filter', { sport: sport.key, league: league })"
+                                class="block py-1.5 text-[10px] text-text-secondary hover:text-accent border-b border-white/[0.02] last:border-0 transition-colors font-medium"
+                                x-text="league"
+                            ></a>
+                        </template>
+                    </div>
+                </div>
+            </template>
+        </div>
+
+        {{-- 2. General Sports List --}}
+        <div class="space-y-1">
+            <span class="text-[9px] uppercase tracking-widest text-text-secondary font-black block mb-2 px-1">🏆 SPORTS LEAGUES</span>
+            
+            <template x-for="sport in filteredSports()" :key="sport.key">
+                <div class="space-y-1">
+                    <div class="flex items-center justify-between group">
+                        <a 
+                            href="#" 
+                            @click.prevent="toggleDropdown(sport.key); $dispatch('change-sport-filter', { sport: sport.key, league: 'all' })"
+                            class="flex-1 flex items-center gap-3 px-3 py-2 rounded-lg text-xs font-semibold text-text-secondary hover:text-white hover:bg-white/5 transition-colors"
+                        >
+                            <span x-text="sport.emoji"></span>
+                            <span x-text="sport.name"></span>
+                            <i x-show="sport.leagues && sport.leagues.length > 0" class="fas fa-chevron-down text-[8px] opacity-50 transition-transform duration-200" :class="{'rotate-180': openDropdown === sport.key}"></i>
+                            <span class="ml-auto text-[9px] text-text-secondary/60 group-hover:text-accent font-semibold" x-text="sport.count"></span>
+                        </a>
+                        <button @click="toggleFavorite(sport.name)" class="px-2 text-text-secondary hover:text-accent opacity-30 group-hover:opacity-100 transition-all">
+                            <i class="fas fa-star text-[10px]" :class="favorites.includes(sport.name) ? 'text-accent' : 'text-text-secondary'"></i>
+                        </button>
+                    </div>
+                    
+                    {{-- Dropdown Container --}}
+                    <div x-show="openDropdown === sport.key" x-transition class="pl-8 pr-2 py-1 space-y-1 bg-secondary/15 rounded-lg border border-white/5">
+                        <template x-for="league in sport.leagues" :key="league">
+                            <a 
+                                href="#" 
+                                @click.prevent.stop="$dispatch('change-sport-filter', { sport: sport.key, league: league })"
+                                class="block py-1.5 text-[10px] text-text-secondary hover:text-accent border-b border-white/[0.02] last:border-0 transition-colors font-medium"
+                                x-text="league"
+                            ></a>
+                        </template>
+                    </div>
+                </div>
+            </template>
+
+            <div x-show="filteredSports().length === 0" class="text-center py-4 text-xs text-text-secondary">
+                No sports matches found
             </div>
-            My Bets
-            <span class="ml-auto text-[10px] px-2 py-0.5 rounded-full bg-accent/10 text-accent font-semibold">12</span>
-        </a>
+        </div>
 
-        <a href="#" class="sidebar-link flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-gray-400 hover:text-white hover:bg-white/5 transition-smooth">
-            <div class="w-8 h-8 rounded-lg bg-white/5 flex items-center justify-center">
-                <i class="fas fa-broadcast-tower text-xs text-gray-500"></i>
-            </div>
-            Live Matches
-            <span class="ml-auto"><span class="live-dot"></span></span>
-        </a>
-
-        <a href="#" class="sidebar-link flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-gray-400 hover:text-white hover:bg-white/5 transition-smooth">
-            <div class="w-8 h-8 rounded-lg bg-white/5 flex items-center justify-center">
-                <i class="fas fa-wallet text-xs text-gray-500"></i>
-            </div>
-            Wallet
-        </a>
-
-        <p class="text-[10px] uppercase tracking-widest text-gray-500 font-semibold px-3 pt-4 pb-2">Finance</p>
-
-        <a href="#" class="sidebar-link flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-gray-400 hover:text-white hover:bg-white/5 transition-smooth">
-            <div class="w-8 h-8 rounded-lg bg-white/5 flex items-center justify-center">
-                <i class="fas fa-arrow-circle-down text-xs text-green-500"></i>
-            </div>
-            Deposit
-        </a>
-
-        <a href="#" class="sidebar-link flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-gray-400 hover:text-white hover:bg-white/5 transition-smooth">
-            <div class="w-8 h-8 rounded-lg bg-white/5 flex items-center justify-center">
-                <i class="fas fa-arrow-circle-up text-xs text-blue-400"></i>
-            </div>
-            Withdraw
-        </a>
-
-        <a href="#" class="sidebar-link flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-gray-400 hover:text-white hover:bg-white/5 transition-smooth">
-            <div class="w-8 h-8 rounded-lg bg-white/5 flex items-center justify-center">
-                <i class="fas fa-exchange-alt text-xs text-gray-500"></i>
-            </div>
-            Transactions
-        </a>
-
-        <p class="text-[10px] uppercase tracking-widest text-gray-500 font-semibold px-3 pt-4 pb-2">Other</p>
-
-        <a href="#" class="sidebar-link flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-gray-400 hover:text-white hover:bg-white/5 transition-smooth">
-            <div class="w-8 h-8 rounded-lg bg-white/5 flex items-center justify-center">
-                <i class="fas fa-gift text-xs text-yellow-500"></i>
-            </div>
-            Promotions
-            <span class="ml-auto text-[10px] px-2 py-0.5 rounded-full bg-yellow-500/10 text-yellow-500 font-semibold">New</span>
-        </a>
-
-        <a href="#" class="sidebar-link flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-gray-400 hover:text-white hover:bg-white/5 transition-smooth">
-            <div class="w-8 h-8 rounded-lg bg-white/5 flex items-center justify-center">
-                <i class="fas fa-cog text-xs text-gray-500"></i>
-            </div>
-            Settings
-        </a>
-    </nav>
-
-    {{-- Logout --}}
-    <div class="p-3 border-t border-white/5">
-        <a href="#" class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-red-400/70 hover:text-red-400 hover:bg-red-500/5 transition-smooth">
-            <div class="w-8 h-8 rounded-lg bg-red-500/5 flex items-center justify-center">
-                <i class="fas fa-sign-out-alt text-xs text-red-500/50"></i>
-            </div>
-            Logout
-        </a>
     </div>
+
+    {{-- Bottom Section: System info --}}
+    <div class="p-4 border-t border-white/[0.06] text-center text-[9px] text-text-secondary/40 font-mono">
+        SEGYRICBET v3.0 // SECURE
+    </div>
+
 </aside>
-
-{{-- Mobile Sidebar Toggle Button (floating) --}}
-<button onclick="toggleDashboardSidebar()" class="lg:hidden fixed bottom-20 left-4 z-40 w-12 h-12 rounded-xl btn-primary shadow-xl shadow-accent/30 flex items-center justify-center" id="sidebarToggle">
-    <i class="fas fa-bars text-sm"></i>
-</button>
-
-{{-- Mobile Sidebar Overlay --}}
-<div id="dashSidebarOverlay" class="fixed inset-0 bg-black/60 backdrop-blur-sm z-40 hidden lg:hidden transition-opacity duration-300" onclick="toggleDashboardSidebar()"></div>
-
-{{-- Mobile Sidebar --}}
-<aside id="mobileDashSidebar" class="fixed top-0 left-0 w-72 h-full z-50 glass-strong transform -translate-x-full transition-transform duration-300 ease-in-out lg:hidden overflow-y-auto">
-
-    {{-- Close Button --}}
-    <div class="flex items-center justify-between p-4 border-b border-white/5">
-        <span class="text-sm font-display font-bold text-white">
-            <span class="text-accent">⚡</span> Dashboard
-        </span>
-        <button onclick="toggleDashboardSidebar()" class="p-2 rounded-lg text-gray-400 hover:text-white transition-smooth">
-            <i class="fas fa-times"></i>
-        </button>
-    </div>
-
-    {{-- User Profile Card --}}
-    <div class="p-4 border-b border-white/5">
-        <div class="flex items-center gap-3 mb-3">
-            <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-accent to-neon-blue flex items-center justify-center">
-                <span class="text-sm font-bold text-primary">SU</span>
-            </div>
-            <div>
-                <p class="text-sm font-semibold text-white">Segyric User</p>
-                <p class="text-xs text-gray-400">VIP Level 3 <i class="fas fa-crown text-yellow-500 text-[10px]"></i></p>
-            </div>
-        </div>
-        <div class="p-3 rounded-xl bg-accent/5 border border-accent/10">
-            <p class="text-[10px] text-gray-400 uppercase tracking-wider">Balance</p>
-            <p class="text-lg font-bold text-white">₦125,430.50</p>
-        </div>
-    </div>
-
-    {{-- Mobile Nav (same items as desktop) --}}
-    <nav class="py-3 px-3 space-y-0.5">
-        <a href="{{ url('/dashboard') }}" class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium bg-accent/10 text-accent border border-accent/20">
-            <i class="fas fa-chart-pie w-5 text-center text-xs"></i> Dashboard
-        </a>
-        <a href="#" class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-gray-400 hover:text-white hover:bg-white/5 transition-smooth">
-            <i class="fas fa-ticket-alt w-5 text-center text-xs"></i> My Bets
-        </a>
-        <a href="#" class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-gray-400 hover:text-white hover:bg-white/5 transition-smooth">
-            <i class="fas fa-broadcast-tower w-5 text-center text-xs"></i> Live Matches
-        </a>
-        <a href="#" class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-gray-400 hover:text-white hover:bg-white/5 transition-smooth">
-            <i class="fas fa-wallet w-5 text-center text-xs"></i> Wallet
-        </a>
-        <a href="#" class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-gray-400 hover:text-white hover:bg-white/5 transition-smooth">
-            <i class="fas fa-arrow-circle-down w-5 text-center text-xs text-green-500"></i> Deposit
-        </a>
-        <a href="#" class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-gray-400 hover:text-white hover:bg-white/5 transition-smooth">
-            <i class="fas fa-arrow-circle-up w-5 text-center text-xs text-blue-400"></i> Withdraw
-        </a>
-        <a href="#" class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-gray-400 hover:text-white hover:bg-white/5 transition-smooth">
-            <i class="fas fa-exchange-alt w-5 text-center text-xs"></i> Transactions
-        </a>
-        <a href="#" class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-gray-400 hover:text-white hover:bg-white/5 transition-smooth">
-            <i class="fas fa-gift w-5 text-center text-xs text-yellow-500"></i> Promotions
-        </a>
-        <a href="#" class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-gray-400 hover:text-white hover:bg-white/5 transition-smooth">
-            <i class="fas fa-cog w-5 text-center text-xs"></i> Settings
-        </a>
-        <div class="border-t border-white/5 my-2"></div>
-        <a href="#" class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-red-400/70 hover:text-red-400 hover:bg-red-500/5 transition-smooth">
-            <i class="fas fa-sign-out-alt w-5 text-center text-xs"></i> Logout
-        </a>
-    </nav>
-</aside>
-
-@push('scripts')
-<script>
-    function toggleDashboardSidebar() {
-        const sidebar = document.getElementById('mobileDashSidebar');
-        const overlay = document.getElementById('dashSidebarOverlay');
-        sidebar.classList.toggle('-translate-x-full');
-        overlay.classList.toggle('hidden');
-    }
-</script>
-@endpush

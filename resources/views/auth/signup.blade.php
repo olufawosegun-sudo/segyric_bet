@@ -21,7 +21,7 @@
         <div class="absolute -inset-1 bg-gradient-to-r from-neon-purple/20 via-accent/10 to-neon-blue/20 rounded-3xl blur-xl opacity-40"></div>
 
         {{-- Signup Card --}}
-        <div class="relative glass rounded-3xl p-8 sm:p-10 neon-border">
+        <div class="relative glass-ultra rounded-3xl p-8 sm:p-10 border border-white/[0.08]">
             {{-- Header --}}
             <div class="text-center mb-8">
                 <a href="{{ url('/') }}" class="inline-flex items-center gap-2 mb-6 group">
@@ -48,8 +48,8 @@
                 </div>
             </div>
 
-            {{-- Signup Form --}}
-            <form method="POST" action="#" class="space-y-4">
+            {{-- Registration Form --}}
+            <form method="POST" action="{{ route('signup.submit') }}" class="space-y-4">
                 @csrf
 
                 {{-- Username --}}
@@ -59,7 +59,7 @@
                         <div class="absolute inset-y-0 left-0 flex items-center pl-4 pointer-events-none">
                             <i class="fas fa-user text-gray-500 text-sm"></i>
                         </div>
-                        <input type="text" id="username" name="username" required
+                        <input type="text" id="username" name="username" required value="{{ old('username') }}"
                             class="w-full pl-11 pr-4 py-3.5 rounded-xl input-dark text-sm text-white placeholder-gray-500 font-medium"
                             placeholder="Choose a username">
                     </div>
@@ -75,7 +75,7 @@
                         <div class="absolute inset-y-0 left-0 flex items-center pl-4 pointer-events-none">
                             <i class="fas fa-envelope text-gray-500 text-sm"></i>
                         </div>
-                        <input type="email" id="signup_email" name="email" required
+                        <input type="email" id="signup_email" name="email" required value="{{ old('email') }}"
                             class="w-full pl-11 pr-4 py-3.5 rounded-xl input-dark text-sm text-white placeholder-gray-500 font-medium"
                             placeholder="you@example.com">
                     </div>
@@ -84,16 +84,61 @@
                     @enderror
                 </div>
 
+                {{-- Country & Currency Row --}}
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    {{-- Country --}}
+                    <div>
+                        <label for="country" class="block text-xs font-semibold text-gray-400 uppercase tracking-wider mb-2">Country</label>
+                        <div class="relative">
+                            <div class="absolute inset-y-0 left-0 flex items-center pl-4 pointer-events-none">
+                                <i class="fas fa-globe text-gray-500 text-sm"></i>
+                            </div>
+                            <select id="country" name="country" required onchange="updateCountryDetails()"
+                                class="w-full pl-11 pr-4 py-3.5 rounded-xl input-dark text-sm text-white placeholder-gray-500 font-medium appearance-none">
+                                <option value="" disabled selected>Select Country</option>
+                                @foreach($countries as $country => $data)
+                                    <option value="{{ $country }}" data-currency="{{ $data['currency'] }}" data-dialcode="{{ $data['code'] }}" {{ old('country') === $country ? 'selected' : '' }}>{{ $country }}</option>
+                                @endforeach
+                            </select>
+                            <div class="absolute inset-y-0 right-0 flex items-center pr-4 pointer-events-none">
+                                <i class="fas fa-chevron-down text-gray-500 text-xs"></i>
+                            </div>
+                        </div>
+                        @error('country')
+                            <p class="text-xs text-red-400 mt-1.5 flex items-center gap-1"><i class="fas fa-exclamation-circle text-[10px]"></i> {{ $message }}</p>
+                        @enderror
+                    </div>
+
+                    {{-- Currency --}}
+                    <div>
+                        <label for="currency" class="block text-xs font-semibold text-gray-400 uppercase tracking-wider mb-2">Currency</label>
+                        <div class="relative">
+                            <div class="absolute inset-y-0 left-0 flex items-center pl-4 pointer-events-none">
+                                <i class="fas fa-coins text-gray-500 text-sm"></i>
+                            </div>
+                            <input type="text" id="currency" name="currency" required readonly
+                                value="{{ old('currency') }}"
+                                class="w-full pl-11 pr-4 py-3.5 rounded-xl input-dark text-sm text-gray-400 font-medium bg-white/5 cursor-not-allowed"
+                                placeholder="Auto-generated">
+                        </div>
+                        @error('currency')
+                            <p class="text-xs text-red-400 mt-1.5 flex items-center gap-1"><i class="fas fa-exclamation-circle text-[10px]"></i> {{ $message }}</p>
+                        @enderror
+                    </div>
+                </div>
+
                 {{-- Phone Number --}}
                 <div>
-                    <label for="phone" class="block text-xs font-semibold text-gray-400 uppercase tracking-wider mb-2">Phone Number</label>
-                    <div class="relative">
-                        <div class="absolute inset-y-0 left-0 flex items-center pl-4 pointer-events-none">
-                            <i class="fas fa-phone text-gray-500 text-sm"></i>
+                    <label for="phone" class="block text-xs font-semibold text-gray-400 uppercase tracking-wider mb-2">
+                        Phone Number <span class="text-gray-500 font-normal lowercase">(optional)</span>
+                    </label>
+                    <div class="flex">
+                        <div class="relative flex items-center border border-white/10 bg-white/5 rounded-l-xl px-4 text-sm font-medium text-white shadow-inner">
+                            <span id="dialCodeDisplay">+00</span>
                         </div>
-                        <input type="tel" id="phone" name="phone" required
-                            class="w-full pl-11 pr-4 py-3.5 rounded-xl input-dark text-sm text-white placeholder-gray-500 font-medium"
-                            placeholder="+234 800 000 0000">
+                        <input type="tel" id="phone" name="phone" value="{{ old('phone') }}"
+                            class="w-full pl-4 pr-4 py-3.5 rounded-r-xl input-dark text-sm text-white placeholder-gray-500 font-medium border-l-0"
+                            placeholder="800 000 0000">
                     </div>
                     @error('phone')
                         <p class="text-xs text-red-400 mt-1.5 flex items-center gap-1"><i class="fas fa-exclamation-circle text-[10px]"></i> {{ $message }}</p>
@@ -176,18 +221,13 @@
                 <div class="flex-1 h-px bg-white/5"></div>
             </div>
 
-            {{-- Social Signup --}}
-            <div class="grid grid-cols-3 gap-3">
-                <button class="flex items-center justify-center gap-2 py-3 rounded-xl bg-white/5 border border-white/5 text-gray-400 hover:text-white hover:bg-white/10 hover:border-white/10 transition-smooth group">
-                    <i class="fab fa-google text-sm group-hover:text-red-400 transition-colors"></i>
-                </button>
-                <button class="flex items-center justify-center gap-2 py-3 rounded-xl bg-white/5 border border-white/5 text-gray-400 hover:text-white hover:bg-white/10 hover:border-white/10 transition-smooth group">
-                    <i class="fab fa-apple text-sm group-hover:text-white transition-colors"></i>
-                </button>
-                <button class="flex items-center justify-center gap-2 py-3 rounded-xl bg-white/5 border border-white/5 text-gray-400 hover:text-white hover:bg-white/10 hover:border-white/10 transition-smooth group">
-                    <i class="fab fa-facebook-f text-sm group-hover:text-blue-400 transition-colors"></i>
-                </button>
-            </div>
+            {{-- Google Sign Up Button --}}
+            <a href="{{ route('google.redirect') }}" class="flex items-center justify-center gap-3 w-full py-3.5 px-4 rounded-xl bg-white/5 border border-white/10 text-white hover:text-white hover:bg-white/10 hover:border-accent/40 transition-smooth group font-semibold text-sm shadow-lg shadow-black/20">
+                <div class="w-6 h-6 rounded-lg bg-white/10 flex items-center justify-center group-hover:bg-white/20 transition-colors">
+                    <i class="fab fa-google text-red-400 text-sm group-hover:scale-110 transition-transform"></i>
+                </div>
+                Continue with Google
+            </a>
 
             {{-- Login Redirect --}}
             <p class="text-center text-sm text-gray-400 mt-8">
@@ -213,6 +253,21 @@
         } else {
             input.type = 'password';
             icon.classList.replace('fa-eye-slash', 'fa-eye');
+        }
+    }
+
+    function updateCountryDetails() {
+        const countrySelect = document.getElementById('country');
+        const selectedOption = countrySelect.options[countrySelect.selectedIndex];
+        const currencyInput = document.getElementById('currency');
+        const dialCodeDisplay = document.getElementById('dialCodeDisplay');
+        
+        if (selectedOption && selectedOption.dataset.currency) {
+            currencyInput.value = selectedOption.dataset.currency;
+            dialCodeDisplay.textContent = selectedOption.dataset.dialcode || '+00';
+        } else {
+            currencyInput.value = '';
+            dialCodeDisplay.textContent = '+00';
         }
     }
 
