@@ -444,41 +444,17 @@
 
             {{-- ─── MOBILE VIEW ONLY (SPORTYBET STYLE) ─── --}}
             <div class="block lg:hidden">
-                {{-- Horizontal Tab List of Payment Methods --}}
-                <div class="relative -mx-4 px-4 border-b border-white/5 bg-deep-space/50 backdrop-blur-md mb-6">
-                    <div class="flex items-center overflow-x-auto no-scrollbar py-3 gap-2" id="mobile-tabs-scroll">
-                        <template x-for="(m, i) in allMethods" :key="'tab-'+m.slug">
-                            <button class="shrink-0 px-4 py-2.5 rounded-xl text-xs font-bold transition-all relative flex items-center gap-2 border border-white/5"
-                                    :class="selectedMethod === m.slug ? 'bg-accent/15 border-accent/40 text-accent font-black shadow-[0_0_12px_rgba(0,255,136,0.06)]' : 'bg-surface/30 text-text-secondary'"
-                                    @@click="selectMethod(m)"
-                                    type="button">
-                                <i :class="m.icon_prefix + ' ' + m.icon" class="text-xs"></i>
-                                <span x-text="m.name"></span>
-                            </button>
-                        </template>
-                    </div>
-                </div>
-
-                {{-- Selected Method Title & Available Balance --}}
-                <div class="flex items-center justify-between mb-4 px-1">
-                    <div class="flex items-center gap-2.5">
-                        <div class="w-8 h-8 rounded-lg bg-surface flex items-center justify-center text-sm text-accent">
-                            <i :class="selectedMethodObj?.icon_prefix + ' ' + selectedMethodObj?.icon"></i>
-                        </div>
-                        <span class="text-base font-extrabold" x-text="selectedMethodObj?.name || 'Loading...'"></span>
-                    </div>
-                    <div class="text-[11px] text-text-secondary/60">
-                        Balance ({{ $currencySymbol }}) <span class="text-white font-mono font-bold" x-text="formatNum(balance)"></span>
-                    </div>
-                </div>
 
                 {{-- Amount Input Card --}}
                 <div class="glass-premium rounded-2xl p-4.5 border border-white/5 mb-4">
                     <div class="flex items-center justify-between mb-2">
                         <span class="text-xs font-bold text-text-secondary">Amount ({{ $currencySymbol }})</span>
-                        <span class="text-[10px] text-text-secondary/50 font-semibold" x-text="'min. ' + (selectedMethodObj?.min_deposit || 5)"></span>
+                        <div class="text-[11px] text-text-secondary/60">
+                            Balance: <span class="text-white font-mono font-bold" x-text="formatNum(balance)"></span>
+                        </div>
                     </div>
                     <div class="flex items-center gap-2 bg-surface/40 px-3.5 py-3 rounded-xl border border-white/5 focus-within:border-accent/40 transition-colors">
+                        <span class="text-lg font-bold text-text-secondary/40">{{ $currencySymbol }}</span>
                         <input type="text" class="bg-transparent border-none outline-none text-white font-mono text-xl font-bold w-full"
                                placeholder="0.00" inputmode="decimal" x-model="amountDisplay" @@input="onAmountInput($event)">
                     </div>
@@ -492,6 +468,157 @@
                             @@click="selectQuick({{ $qa / 100 }})" type="button">{{ $currencySymbol }}{{ number_format($qa / 100, 0) }}</button>
                     @endforeach
                 </div>
+
+                {{-- ═══ SKELETON LOADING (Mobile) ═══ --}}
+                <template x-if="loadingMethods">
+                    <div>
+                        <div class="flex items-center gap-3 mb-3">
+                            <i class="fas fa-sparkles text-accent text-xs"></i>
+                            <span class="text-xs font-bold uppercase tracking-wider text-text-secondary">Recommended for You</span>
+                            <div class="flex-1 h-px bg-white/6"></div>
+                        </div>
+                        <div class="space-y-2.5 mb-6">
+                            <div class="h-24 rounded-xl skel"></div>
+                            <div class="h-24 rounded-xl skel" style="animation-delay:0.15s"></div>
+                        </div>
+                        <div class="flex items-center gap-3 mb-3">
+                            <span class="text-xs font-bold uppercase tracking-wider text-text-secondary">All Payment Methods</span>
+                            <div class="flex-1 h-px bg-white/6"></div>
+                        </div>
+                        <div class="space-y-2.5">
+                            <div class="h-28 rounded-xl skel"></div>
+                            <div class="h-28 rounded-xl skel" style="animation-delay:0.15s"></div>
+                            <div class="h-28 rounded-xl skel" style="animation-delay:0.3s"></div>
+                        </div>
+                    </div>
+                </template>
+
+                {{-- ═══ RECOMMENDED SECTION (Mobile) ═══ --}}
+                <template x-if="!loadingMethods && recommended.length > 0">
+                    <div class="mb-6">
+                        <div class="flex items-center gap-3 mb-3">
+                            <i class="fas fa-sparkles text-accent text-xs"></i>
+                            <span class="text-xs font-bold uppercase tracking-wider text-text-secondary">Recommended for You</span>
+                            <div class="flex-1 h-px bg-white/6"></div>
+                        </div>
+                        <div class="space-y-2.5">
+                            <template x-for="(m, i) in recommended" :key="'mobrec-'+m.slug">
+                                <div class="method-card rec-card glass-premium rounded-xl p-4 cursor-pointer transition-all duration-300 active:scale-[0.98] card-stagger relative"
+                                     :class="selectedMethod === m.slug ? 'selected' : ''"
+                                     @@click="selectMethod(m)"
+                                     @@pointerdown="setRipple($event)"
+                                     x-show="!m.device_check || deviceCapabilities[m.device_check]">
+                                    <div class="check-indicator"><i class="fas fa-check text-[10px] text-deep-space"></i></div>
+                                    <div class="relative z-10 flex items-center gap-3.5">
+                                        <div class="card-icon-wrap w-12 h-12 rounded-xl flex items-center justify-center bg-surface text-text-secondary transition-all duration-300 shrink-0">
+                                            <i :class="m.icon_prefix + ' ' + m.icon" class="text-lg"></i>
+                                        </div>
+                                        <div class="flex-1 min-w-0">
+                                            <div class="flex items-center gap-2 flex-wrap">
+                                                <span class="text-sm font-extrabold" x-text="m.name"></span>
+                                                <template x-for="b in m.badges" :key="b">
+                                                    <span class="badge-pill" :class="'badge-' + b.replace('_','-')" x-text="badgeLabel(b)"></span>
+                                                </template>
+                                            </div>
+                                            <div class="flex items-center gap-3 mt-1.5 text-[10px]">
+                                                <span class="flex items-center gap-1">
+                                                    <span class="speed-dot" :style="'background:' + m.speed_color"></span>
+                                                    <span class="text-text-secondary" x-text="m.speed_label"></span>
+                                                </span>
+                                                <span :class="m.fee_is_free ? 'text-accent font-bold' : 'text-text-secondary'" x-text="m.fee_is_free ? '✓ Free' : m.fee_label + ' fee'"></span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </template>
+                        </div>
+                    </div>
+                </template>
+
+                {{-- ═══ ALL PAYMENT METHODS (Mobile) ═══ --}}
+                <template x-if="!loadingMethods && allMethods.length > 0">
+                    <div class="mb-6">
+                        <div class="flex items-center gap-3 mb-3">
+                            <i class="fas fa-wallet text-text-secondary/40 text-xs"></i>
+                            <span class="text-xs font-bold uppercase tracking-wider text-text-secondary">All Payment Methods</span>
+                            <div class="flex-1 h-px bg-white/6"></div>
+                            <span class="text-[11px] text-text-secondary/40 font-semibold" x-text="visibleCount + ' available'"></span>
+                        </div>
+                        <div class="space-y-2.5">
+                            <template x-for="(m, i) in allMethods" :key="'moball-'+m.slug">
+                                <div class="method-card glass-subtle rounded-xl p-4 cursor-pointer transition-all duration-300 active:scale-[0.98] card-stagger relative"
+                                     :class="selectedMethod === m.slug ? 'selected' : ''"
+                                     @@click="selectMethod(m)"
+                                     @@pointerdown="setRipple($event)"
+                                     x-show="!m.device_check || deviceCapabilities[m.device_check]">
+
+                                    {{-- Check indicator --}}
+                                    <div class="check-indicator"><i class="fas fa-check text-[10px] text-deep-space"></i></div>
+
+                                    {{-- Top Row: Icon + Name + Badges --}}
+                                    <div class="flex items-start gap-3 mb-2.5">
+                                        <div class="card-icon-wrap w-10 h-10 rounded-lg flex items-center justify-center text-base shrink-0 bg-surface text-text-secondary transition-all duration-300">
+                                            <i :class="m.icon_prefix + ' ' + m.icon"></i>
+                                        </div>
+                                        <div class="flex-1 min-w-0">
+                                            <div class="flex items-center gap-2 flex-wrap">
+                                                <span class="text-xs font-extrabold" x-text="m.name"></span>
+                                                <template x-for="b in m.badges" :key="b">
+                                                    <span class="badge-pill" :class="'badge-' + b.replace('_','-')" x-text="badgeLabel(b)"></span>
+                                                </template>
+                                            </div>
+                                            <div class="text-[10px] text-text-secondary/50 mt-0.5 leading-relaxed" x-text="m.description"></div>
+                                        </div>
+                                    </div>
+
+                                    {{-- Info Grid --}}
+                                    <div class="grid grid-cols-2 gap-x-2 gap-y-1.5 text-[10px] mb-2.5">
+                                        {{-- Speed --}}
+                                        <div class="flex items-center gap-1.5">
+                                            <span class="speed-dot" :style="'background:' + m.speed_color"></span>
+                                            <span class="text-text-secondary" x-text="m.speed_label"></span>
+                                        </div>
+                                        {{-- Fee --}}
+                                        <div class="flex items-center gap-1.5">
+                                            <i class="fas fa-percent text-[8px] text-text-secondary/40"></i>
+                                            <span :class="m.fee_is_free ? 'text-accent font-bold' : 'text-text-secondary'" x-text="m.fee_is_free ? 'Free' : m.fee_label + ' fee'"></span>
+                                        </div>
+                                        {{-- Min --}}
+                                        <div class="flex items-center gap-1.5">
+                                            <i class="fas fa-arrow-down-short-wide text-[8px] text-text-secondary/40"></i>
+                                            <span class="text-text-secondary">Min: <span class="text-white/80 font-semibold" x-text="'{{ $currencySymbol }}' + (m.min_deposit || 5)"></span></span>
+                                        </div>
+                                        {{-- Max --}}
+                                        <div class="flex items-center gap-1.5">
+                                            <i class="fas fa-arrow-up-short-wide text-[8px] text-text-secondary/40"></i>
+                                            <span class="text-text-secondary">Max: <span class="text-white/80 font-semibold" x-text="'{{ $currencySymbol }}' + Number(m.max_deposit || 50000).toLocaleString()"></span></span>
+                                        </div>
+                                    </div>
+
+                                    {{-- Bottom Row: D/W + Security --}}
+                                    <div class="flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t border-white/[0.04]">
+                                        <div class="flex items-center gap-3">
+                                            <div class="flex gap-1">
+                                                <span class="dw-tag" :class="m.deposit ? 'dw-active' : 'dw-inactive'"><i class="fas fa-arrow-down text-[7px]"></i> Deposit</span>
+                                                <span class="dw-tag" :class="m.withdrawal ? 'dw-active' : 'dw-inactive'"><i class="fas fa-arrow-up text-[7px]"></i> Withdraw</span>
+                                            </div>
+                                        </div>
+                                        <div class="flex items-center gap-1.5 text-[9px] text-text-secondary/40">
+                                            <i class="fas fa-lock text-[8px]"></i>
+                                            <span x-text="m.security || 'Secured'"></span>
+                                        </div>
+                                    </div>
+
+                                    {{-- Currencies --}}
+                                    <div class="mt-1.5 text-[9px] text-text-secondary/35 flex items-center gap-1.5">
+                                        <i class="fas fa-coins text-[8px]"></i>
+                                        <span x-text="m.currencies_display || 'Multiple currencies'"></span>
+                                    </div>
+                                </div>
+                            </template>
+                        </div>
+                    </div>
+                </template>
 
                 {{-- Error --}}
                 <div x-show="errorMsg" x-transition class="bg-danger/10 border border-danger/20 rounded-xl p-4 text-sm font-semibold text-danger/80 flex items-center gap-3 mb-6">

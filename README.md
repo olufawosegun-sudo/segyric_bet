@@ -1,66 +1,100 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# Segyric Bet — Premium Betting & Payments Platform
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+Segyric Bet is a modern, high-performance sports betting and transaction gateway demonstration platform built with Laravel, Livewire, Alpine.js, and Tailwind CSS. The application showcases advanced betting UI components alongside a robust, enterprise-grade payment integration architecture.
 
-## About Laravel
+---
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+## 🚀 Technical Summary
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+Segyric Bet utilizes a modern full-stack PHP/JS ecosystem designed for high performance, strict data integrity, and cross-platform responsive design:
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+- **Backend Framework**: Laravel 12.x running on PHP 8.2+
+- **Frontend Stack**: Livewire 4.x (Volt), Alpine.js, Tailwind CSS (Vite compiler integration), and Font Awesome icons
+- **State Management & Interactivity**: Heavy utilization of Alpine.js for instantaneous UI state transitions, touch-friendly swipe sliders, and responsive tab interactions
+- **Database Layer**: SQLite (configured for lightweight local deployment) using Laravel Eloquent ORM with strict relationship integrity
+- **Financial Accuracy**: Monad-like immutable [Money](app/ValueObjects/Money.php) value object wrapping `Brick\Math\BigInteger` to store monetary values in minor units (e.g. cents/pence/kobo). **Zero float math is performed across the payments engine** to eliminate precision rounding errors.
+- **Idempotency & Security**: Every payment request is guarded by [IdempotencyKey](app/Models/IdempotencyKey.php) and verified against active [DepositLimit](app/Models/DepositLimit.php) and [KycCheck](app/Models/KycCheck.php) tiers.
+- **Device & Geolocation Tracking**: Uses [DeviceTrustService](app/Services/Security/DeviceTrustService.php) to profile browser signatures (User-Agent + IP Subnet + Accept-Language) and trust devices for 30 days.
 
-## Learning Laravel
+---
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
+## 🏛️ Architectural Summary
 
-You may also try the [Laravel Bootcamp](https://bootcamp.laravel.com), where you will be guided through building a modern Laravel application from scratch.
+The system is designed with high decoupling, allowing new payment methods, providers, and countries to be registered cleanly through configuration without touching core flow controllers.
 
-If you don't feel like reading, [Laracasts](https://laracasts.com) can help. Laracasts contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+### 1. Payment Provider Registry Pattern
+The payment flow relies on the [PaymentProviderInterface](app/Contracts/PaymentProviderInterface.php). Providers like [StripeCardProvider](app/Services/Payments/Providers/StripeCardProvider.php), [OpenBankingProvider](app/Services/Payments/Providers/OpenBankingProvider.php), and [FakeProvider](app/Services/Payments/Providers/FakeProvider.php) are registered under `config/payments.php`. The [PaymentProviderRegistry](app/Services/Payments/PaymentProviderRegistry.php) dynamically resolves the best provider class matching a transaction's payment method and geographical region.
 
-## Laravel Sponsors
+### 2. Config-Driven Dynamic Payment Catalog
+The frontend payment methods listing is driven by [PaymentMethodCatalog](app/Services/Payments/PaymentMethodCatalog.php) and prioritized by [PaymentMethodResolver](app/Services/Payments/PaymentMethodResolver.php). Available methods are filtered on-the-fly based on:
+- User country (ISO 3166-1 alpha-2)
+- User currency
+- Browser device capabilities (e.g., Apple Pay or Google Pay Javascript checks)
+- Feature flags toggleable in config
+- Dynamic ranking algorithms (boosting last-used, fastest, or cheapest methods)
 
-We would like to extend our thanks to the following sponsors for funding Laravel development. If you are interested in becoming a sponsor, please visit the [Laravel Partners program](https://partners.laravel.com).
+### 3. State Machine & Immutable Auditing
+The lifecycle of deposits and withdrawals is strictly managed by [PaymentStateMachine](app/Services/PaymentStateMachine.php). Only verified state transitions (e.g. `Created` → `RequiresAction` → `Processing` → `Succeeded`) are permitted. Every transaction and status transition appends a detailed entry to [PaymentAudit](app/Models/PaymentAudit.php) for a tamper-proof ledger trail.
 
-### Premium Partners
+---
 
-- **[Vehikl](https://vehikl.com/)**
-- **[Tighten Co.](https://tighten.co)**
-- **[WebReinvent](https://webreinvent.com/)**
-- **[Kirschbaum Development Group](https://kirschbaumdevelopment.com)**
-- **[64 Robots](https://64robots.com)**
-- **[Curotec](https://www.curotec.com/services/technologies/laravel/)**
-- **[Cyber-Duck](https://cyber-duck.co.uk)**
-- **[DevSquad](https://devsquad.com/hire-laravel-developers)**
-- **[Jump24](https://jump24.co.uk)**
-- **[Redberry](https://redberry.international/laravel/)**
-- **[Active Logic](https://activelogic.com)**
-- **[byte5](https://byte5.de)**
-- **[OP.GG](https://op.gg)**
+## 🛠️ How to Run the Project
 
-## Contributing
+### Prerequisites
+- **PHP**: ^8.2 (with SQLite extensions enabled)
+- **Composer**: Dependency Manager for PHP
+- **Node.js & npm**: For compiling frontend assets
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+### 1. Installation
+Clone the repository and install backend and frontend dependencies:
+```bash
+composer install
+npm install
+```
 
-## Code of Conduct
+### 2. Environment Configuration
+Copy the sample environment file and generate the application security key:
+```bash
+cp .env.example .env
+php artisan key:generate
+```
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+### 3. Database Initialization
+Ensure the SQLite database file exists and run the database migrations and seeders:
+```bash
+# On Windows PowerShell
+New-Item -ItemType File -Path database/database.sqlite -Force
 
-## Security Vulnerabilities
+# Run migrations
+php artisan migrate --seed
+```
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+### 4. Fetch / Sync Live Sports Matches
+Segyric Bet features a simulated command that syncs live matches and odds from The Odds API (or falls back to built-in sports data if the API key is not configured):
+```bash
+php artisan sports:fetch
+```
 
-## License
+### 5. Running the Application
+A custom composer script is defined in `composer.json` to concurrently spin up the web server, the queue listener, tail log stream, and the Vite compilation server:
+```bash
+composer dev
+```
+Open your browser and navigate to `http://localhost:8000`.
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+---
+
+## 🧪 Testing the Project
+
+Feature tests cover API validation, dynamic payment method parity, and backend provider resolution logic.
+
+To run the automated suite:
+```bash
+php artisan test
+```
+
+For checking specific payment parity features:
+```bash
+php artisan test --filter=PaymentMethodParityTest
+```
+
