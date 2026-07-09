@@ -11,9 +11,11 @@ return new class extends Migration
      */
     public function up(): void
     {
-        Schema::table('users', function (Blueprint $table) {
-            $table->string('currency', 10)->default('NGN')->after('country');
-        });
+        if (!Schema::hasColumn('users', 'currency')) {
+            Schema::table('users', function (Blueprint $table) {
+                $table->string('currency', 10)->default('NGN')->after('country');
+            });
+        }
     }
 
     /**

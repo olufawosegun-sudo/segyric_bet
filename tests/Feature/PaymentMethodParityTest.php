@@ -66,7 +66,7 @@ class PaymentMethodParityTest extends TestCase
         $this->assertDatabaseHas('deposits', [
             'user_id' => $user->id,
             'amount_minor' => 50000,
-            'provider' => 'stripe',
+            'provider' => 'Stripe',
         ]);
 
         // 2. Test depositing with 'mobile_money' resolves provider to 'fake' (as it supports '*' globally)
@@ -85,7 +85,7 @@ class PaymentMethodParityTest extends TestCase
         $this->assertDatabaseHas('deposits', [
             'user_id' => $user->id,
             'amount_minor' => 100000,
-            'provider' => 'fake',
+            'provider' => 'Fake (Development)',
         ]);
     }
 }

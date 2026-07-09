@@ -100,9 +100,67 @@ class TwoFactorService
 
     private function verifyTotp(User $user, string $code): bool
     {
-        // Placeholder: integrate with pragmarx/google2fa
-        // $google2fa = new \PragmaRX\Google2FA\Google2FA();
-        // return $google2fa->verifyKey($user->two_factor_secret, $code);
+        $secret = $user->two_factor_secret;
+        if (!$secret) {
+            return false;
+        }
+
+        // Clean secret
+        $secret = str_replace(' ', '', strtoupper($secret));
+        if (empty($secret)) {
+            return false;
+        }
+
+        // Base32 decoding
+        $base32chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+        $base32charsFlipped = array_flip(str_split($base32chars));
+        
+        $paddingCharCount = substr_count($secret, '=');
+        $allowedValues = [6, 4, 3, 1, 0];
+        if (!in_array($paddingCharCount, $allowedValues)) {
+            return false;
+        }
+        
+        $secret = str_replace('=', '', $secret);
+        $secretSplit = str_split($secret);
+        $binaryString = "";
+        foreach ($secretSplit as $c) {
+            if (!isset($base32charsFlipped[$c])) {
+                return false;
+            }
+            $binaryString .= str_pad(decbin($base32charsFlipped[$c]), 5, '0', STR_PAD_LEFT);
+        }
+        $eightBits = str_split($binaryString, 8);
+        $binaryKey = "";
+        foreach ($eightBits as $bin) {
+            if (strlen($bin) === 8) {
+                $binaryKey .= chr(bindec($bin));
+            }
+        }
+
+        // Calculate time counter (30s window)
+        $timeWindow = 30;
+        $timeCounter = floor(time() / $timeWindow);
+
+        // Check window (current, previous, and next)
+        for ($i = -1; $i <= 1; $i++) {
+            $checkTime = $timeCounter + $i;
+            $timeBinary = pack('N*', 0) . pack('N*', $checkTime);
+            $hash = hash_hmac('sha1', $timeBinary, $binaryKey, true);
+            $offset = ord($hash[19]) & 0xf;
+            $otp = (
+                ((ord($hash[$offset]) & 0x7f) << 24) |
+                ((ord($hash[$offset + 1]) & 0xff) << 16) |
+                ((ord($hash[$offset + 2]) & 0xff) << 8) |
+                (ord($hash[$offset + 3]) & 0xff)
+            ) % pow(10, 6);
+            
+            $otpCode = str_pad((string)$otp, 6, '0', STR_PAD_LEFT);
+            if (hash_equals($otpCode, $code)) {
+                return true;
+            }
+        }
+
         return false;
     }
 

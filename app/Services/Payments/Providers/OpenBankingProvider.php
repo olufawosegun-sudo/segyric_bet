@@ -44,6 +44,17 @@ class OpenBankingProvider implements PaymentProviderInterface
 
     public function createDeposit(DepositData $data): ProviderResult
     {
+        if (empty($this->clientId) || empty($this->clientSecret)) {
+            $paymentId = 'mock_ob_truelayer_' . \Illuminate\Support\Str::random(16);
+            $hppUrl = route('wallet.deposit') . '?session_id=mock_cs_ob_' . \Illuminate\Support\Str::random(16) . '&success=true';
+
+            return ProviderResult::requiresAction(
+                providerReference: $paymentId,
+                redirectUrl: $hppUrl,
+                metadata: ['resource_token' => 'mock_token'],
+            );
+        }
+
         try {
             $accessToken = $this->getAccessToken();
 

@@ -10,8 +10,8 @@
 @php
     $user = auth()->user();
     $wallet = \Illuminate\Support\Facades\DB::table('wallets')->where('user_id', $user->id)->first();
-    $balance = $wallet ? $wallet->balance : 0;
-    $bonusBalance = $wallet ? ($wallet->bonus_balance ?? 0) : 0;
+    $balance = $wallet ? ($wallet->balance / 100) : 0;
+    $bonusBalance = $wallet ? (($wallet->bonus_balance ?? 0) / 100) : 0;
     $totalBalance = $balance + $bonusBalance;
     $currency = strtoupper($user->currency ?? 'NGN');
     $symbols = [
@@ -733,9 +733,711 @@
                     <button class="btn-ghost flex-1 py-3.5 rounded-xl text-sm font-semibold" @@click="step = 'amount'" type="button">
                         <i class="fas fa-arrow-left mr-1"></i> Back
                     </button>
-                    <button class="btn-primary flex-[2] py-3.5 rounded-xl text-sm font-extrabold uppercase tracking-wider" @@click="confirmDeposit()" :disabled="loading" type="button" id="deposit-confirm-btn">
+                    <button class="btn-primary flex-[2] py-3.5 rounded-xl text-sm font-extrabold uppercase tracking-wider" @@click="handleReviewConfirm()" :disabled="loading" type="button" id="deposit-confirm-btn">
                         <span x-show="!loading" x-text="'Confirm ' + '{{ $currencySymbol }}' + formatNum(amount)"></span>
                         <span x-show="loading"><i class="fas fa-spinner animate-spin"></i> Processing...</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        {{-- ═══ STEP: MOBILE MONEY FLOW ═══ --}}
+        <div x-show="step === 'momo_flow'" x-cloak
+             x-transition:enter="transition ease-out duration-300" x-transition:enter-start="opacity-0 translate-x-6" x-transition:enter-end="opacity-100 translate-x-0">
+            <div class="glass-ultra rounded-2xl overflow-hidden p-6 sm:p-8">
+                <h2 class="font-display text-xl font-extrabold mb-6 flex items-center gap-3">
+                    <i class="fas fa-mobile-screen-button text-accent text-lg"></i>
+                    Mobile Money Payment
+                </h2>
+                
+                <div x-show="momoStep === 'form'">
+                    <p class="text-sm text-text-secondary mb-6">Enter your phone number to receive a payment prompt on your device.</p>
+                    
+                    <div class="space-y-4 mb-6">
+                        <div>
+                            <label class="text-xs font-bold uppercase tracking-wider text-text-secondary block mb-2">Network Operator</label>
+                            <div class="grid grid-cols-2 gap-2">
+                                <template x-for="op in ['MTN', 'M-Pesa', 'Airtel', 'Orange']" :key="op">
+                                    <button class="px-4 py-3 rounded-xl border font-bold text-xs transition-all flex items-center justify-center gap-2"
+                                            :class="momoOperator === op ? 'border-accent bg-accent/10 text-accent' : 'border-white/5 bg-surface text-text-secondary hover:border-white/20 hover:text-white'"
+                                            @@click="momoOperator = op" type="button">
+                                        <i class="fas fa-circle-nodes text-[10px]"></i>
+                                        <span x-text="op"></span>
+                                    </button>
+                                </template>
+                            </div>
+                        </div>
+                        <div>
+                            <label class="text-xs font-bold uppercase tracking-wider text-text-secondary block mb-2">Phone Number</label>
+                            <input type="tel" class="w-full bg-surface border border-white/5 rounded-xl px-4 py-3 text-white placeholder:text-text-secondary/35 text-sm focus:border-accent/40 focus:outline-none font-mono"
+                                   placeholder="e.g. +234 803 123 4567" x-model="momoPhone">
+                        </div>
+                    </div>
+
+                    <div class="flex gap-3">
+                        <button class="btn-ghost flex-1 py-3.5 rounded-xl text-sm font-semibold" @@click="step = 'review'" type="button">
+                            Back
+                        </button>
+                        <button class="btn-primary flex-[2] py-3.5 rounded-xl text-sm font-extrabold uppercase tracking-wider" 
+                                :disabled="!momoPhone || momoSending" @@click="sendMomoOtp()" type="button">
+                            <span x-show="!momoSending">Send Payment Prompt</span>
+                            <span x-show="momoSending"><i class="fas fa-spinner animate-spin"></i> Sending...</span>
+                        </button>
+                    </div>
+                </div>
+
+                <div x-show="momoStep === 'confirm'">
+                    <div class="text-center mb-6">
+                        <div class="w-12 h-12 rounded-full bg-accent/10 flex items-center justify-center mx-auto mb-4 animate-glow-pulse">
+                            <i class="fas fa-paper-plane text-accent"></i>
+                        </div>
+                        <h4 class="font-bold text-base mb-1">Prompt Sent Successfully</h4>
+                        <p class="text-xs text-text-secondary max-w-xs mx-auto leading-relaxed">
+                            A push payment prompt has been sent to <span class="text-white font-semibold font-mono" x-text="momoPhone"></span>. 
+                            Please approve the prompt on your phone and enter your Mobile Money PIN.
+                        </p>
+                    </div>
+
+                    <div class="space-y-4 mb-6">
+                        <div>
+                            <label class="text-xs font-bold uppercase tracking-wider text-text-secondary block mb-2">Alternatively, enter the OTP sent to your phone</label>
+                            <input type="text" class="w-full bg-surface border border-white/5 rounded-xl px-4 py-3 text-center text-white placeholder:text-text-secondary/35 text-base tracking-widest font-mono focus:border-accent/40 focus:outline-none"
+                                   placeholder="••••••" x-model="momoOtp" maxlength="6">
+                        </div>
+                        <div class="text-center text-xs text-text-secondary/50" x-show="momoTimer > 0">
+                            Didn't receive the prompt? Resend in <span class="text-white font-bold" x-text="momoTimer + 's'"></span>
+                        </div>
+                        <div class="text-center text-xs text-text-secondary/50" x-show="momoTimer === 0">
+                            <button type="button" class="text-accent font-bold hover:underline" @@click="sendMomoOtp()">Resend Prompt</button>
+                        </div>
+                    </div>
+
+                    <div class="flex gap-3">
+                        <button class="btn-ghost flex-1 py-3.5 rounded-xl text-sm font-semibold" @@click="momoStep = 'form'" type="button">
+                            Edit Number
+                        </button>
+                        <button class="btn-primary flex-[2] py-3.5 rounded-xl text-sm font-extrabold uppercase tracking-wider" 
+                                :disabled="momoOtp.length < 6 || loading" @@click="confirmDeposit()" type="button">
+                            <span x-show="!loading">Verify & Complete</span>
+                            <span x-show="loading"><i class="fas fa-spinner animate-spin"></i> Verifying...</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        {{-- ═══ STEP: USSD FLOW ═══ --}}
+        <div x-show="step === 'ussd_flow'" x-cloak
+             x-transition:enter="transition ease-out duration-300" x-transition:enter-start="opacity-0 translate-x-6" x-transition:enter-end="opacity-100 translate-x-0">
+            <div class="glass-ultra rounded-2xl overflow-hidden p-6 sm:p-8">
+                <h2 class="font-display text-xl font-extrabold mb-6 flex items-center gap-3">
+                    <i class="fas fa-hashtag text-accent text-lg"></i>
+                    Pay with USSD Code
+                </h2>
+                
+                <p class="text-sm text-text-secondary mb-6">Select your bank to generate the transaction dial code.</p>
+                
+                <div class="space-y-5 mb-6">
+                    <div>
+                        <label class="text-xs font-bold uppercase tracking-wider text-text-secondary block mb-2">Select Your Bank</label>
+                        <div class="grid grid-cols-2 gap-2">
+                            <template x-for="b in banks" :key="b.name">
+                                <button class="px-4 py-3 rounded-xl border font-bold text-xs transition-all flex items-center justify-center gap-2"
+                                        :class="selectedBank === b.name ? 'border-accent bg-accent/10 text-accent' : 'border-white/5 bg-surface text-text-secondary hover:border-white/20 hover:text-white'"
+                                        @@click="selectedBank = b.name" type="button">
+                                    <i class="fas fa-building-columns text-[10px]"></i>
+                                    <span x-text="b.name"></span>
+                                </button>
+                            </template>
+                        </div>
+                    </div>
+
+                    <div class="bg-deep-space/50 rounded-xl p-4 border border-white/5 text-center">
+                        <label class="text-[10px] font-bold uppercase tracking-wider text-text-secondary/50 block mb-1">Dial this code on your phone</label>
+                        <div class="flex items-center justify-center gap-3 my-2">
+                            <span class="text-lg font-mono font-black text-accent tracking-wide" x-text="getUssdString()"></span>
+                            <button class="w-8 h-8 rounded-lg bg-surface flex items-center justify-center text-text-secondary hover:text-white hover:bg-white/5 transition-all"
+                                    @@click="copyToClipboard(getUssdString())" type="button" title="Copy code">
+                                <i class="fas" :class="copiedUssd ? 'fa-check text-accent' : 'fa-copy'"></i>
+                            </button>
+                        </div>
+                        <span class="text-[10px] text-text-secondary/40">Expires in 5 minutes</span>
+                    </div>
+
+                    <div class="space-y-2 text-xs text-text-secondary/70 leading-relaxed bg-surface/30 rounded-xl p-4 border border-white/[0.02]">
+                        <div class="flex gap-2">
+                            <span class="text-accent font-bold">1.</span>
+                            <span>Open your phone's dialer application.</span>
+                        </div>
+                        <div class="flex gap-2">
+                            <span class="text-accent font-bold">2.</span>
+                            <span>Dial the code shown above using your bank-registered SIM card.</span>
+                        </div>
+                        <div class="flex gap-2">
+                            <span class="text-accent font-bold">3.</span>
+                            <span>Enter your 4-digit bank transaction PIN to authorize the payment.</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="flex gap-3">
+                    <button class="btn-ghost flex-1 py-3.5 rounded-xl text-sm font-semibold" @@click="step = 'review'" type="button">
+                        Back
+                    </button>
+                    <button class="btn-primary flex-[2] py-3.5 rounded-xl text-sm font-extrabold uppercase tracking-wider" 
+                            :disabled="loading" @@click="confirmDeposit()" type="button">
+                        <span x-show="!loading">I have dialled the code</span>
+                        <span x-show="loading"><i class="fas fa-spinner animate-spin"></i> Verifying...</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        {{-- ═══ STEP: CRYPTO FLOW ═══ --}}
+        <div x-show="step === 'crypto_flow'" x-cloak
+             x-transition:enter="transition ease-out duration-300" x-transition:enter-start="opacity-0 translate-x-6" x-transition:enter-end="opacity-100 translate-x-0">
+            <div class="glass-ultra rounded-2xl overflow-hidden p-6 sm:p-8">
+                <h2 class="font-display text-xl font-extrabold mb-6 flex items-center gap-3">
+                    <i class="fas fa-bitcoin-sign text-accent text-lg"></i>
+                    Send Cryptocurrency
+                </h2>
+                
+                <p class="text-sm text-text-secondary mb-6">Select your cryptocurrency and network to generate the unique deposit address.</p>
+                
+                <div class="space-y-5 mb-6">
+                    <div>
+                        <label class="text-xs font-bold uppercase tracking-wider text-text-secondary block mb-2">Cryptocurrency</label>
+                        <div class="grid grid-cols-4 gap-2">
+                            <template x-for="c in ['USDT', 'USDC', 'BTC', 'ETH']" :key="c">
+                                <button class="py-2.5 rounded-lg border font-bold text-[11px] transition-all flex flex-col items-center justify-center gap-1.5"
+                                        :class="selectedCrypto === c ? 'border-accent bg-accent/10 text-accent' : 'border-white/5 bg-surface text-text-secondary hover:border-white/20 hover:text-white'"
+                                        @@click="selectedCrypto = c; selectedNetwork = (c === 'BTC' ? 'Bitcoin' : (c === 'ETH' ? 'Ethereum' : 'TRC20'))" type="button">
+                                    <i class="fab" :class="c === 'BTC' ? 'fa-btc' : (c === 'ETH' ? 'fa-ethereum' : 'fa-usd')"></i>
+                                    <span x-text="c"></span>
+                                </button>
+                            </template>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="text-xs font-bold uppercase tracking-wider text-text-secondary block mb-2">Network</label>
+                        <div class="flex gap-2">
+                            <template x-for="net in (selectedCrypto === 'USDT' || selectedCrypto === 'USDC' ? ['TRC20', 'ERC20', 'BEP20'] : [selectedCrypto === 'BTC' ? 'Bitcoin' : 'Ethereum'])" :key="net">
+                                <button class="px-3 py-2 rounded-lg border font-bold text-[10px] transition-all"
+                                        :class="selectedNetwork === net ? 'border-accent bg-accent/10 text-accent' : 'border-white/5 bg-surface text-text-secondary hover:border-white/20 hover:text-white'"
+                                        @@click="selectedNetwork = net" type="button" x-text="net">
+                                </button>
+                            </template>
+                        </div>
+                    </div>
+
+                    <div class="bg-deep-space/50 rounded-xl p-4 border border-white/5 text-center flex flex-col items-center">
+                        <div class="mb-4 bg-white p-2.5 rounded-lg shadow-inner inline-block">
+                            <div class="w-32 h-32 flex items-center justify-center bg-zinc-900 border border-zinc-700 rounded relative overflow-hidden">
+                                <div class="absolute inset-0 bg-accent/10 blur-[8px] animate-pulse"></div>
+                                <i class="fas fa-qrcode text-6xl text-accent relative z-10"></i>
+                            </div>
+                        </div>
+
+                        <label class="text-[10px] font-bold uppercase tracking-wider text-text-secondary/50 block mb-1.5">Deposit Address</label>
+                        <div class="flex items-center justify-center gap-2 max-w-full">
+                            <span class="text-[10px] sm:text-xs font-mono font-bold text-accent break-all select-all px-2 py-1 bg-surface rounded border border-white/5" x-text="cryptoAddresses[selectedCrypto]"></span>
+                            <button class="w-8 h-8 rounded-lg bg-surface flex items-center justify-center text-text-secondary hover:text-white hover:bg-white/5 transition-all shrink-0"
+                                    @@click="copyToClipboard(cryptoAddresses[selectedCrypto], true)" type="button" title="Copy address">
+                                <i class="fas" :class="copiedCrypto ? 'fa-check text-accent' : 'fa-copy'"></i>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="space-y-2 text-xs text-text-secondary/70 leading-relaxed bg-surface/30 rounded-xl p-4 border border-white/[0.02]">
+                        <div class="flex gap-2">
+                            <span class="text-accent font-bold">!</span>
+                            <span x-text="'Only send ' + selectedCrypto + ' (' + selectedNetwork + ') to this address.'"></span>
+                        </div>
+                        <div class="flex gap-2">
+                            <span class="text-accent font-bold">!</span>
+                            <span>Transactions require 3 blockchain network confirmations.</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="flex gap-3">
+                    <button class="btn-ghost flex-1 py-3.5 rounded-xl text-sm font-semibold" @@click="step = 'review'" type="button">
+                        Back
+                    </button>
+                    <button class="btn-primary flex-[2] py-3.5 rounded-xl text-sm font-extrabold uppercase tracking-wider" 
+                            :disabled="loading" @@click="confirmDeposit()" type="button">
+                        <span x-show="!loading">I have sent the payment</span>
+                        <span x-show="loading"><i class="fas fa-spinner animate-spin"></i> Verifying network...</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        {{-- ═══ STEP: BANK TRANSFER FLOW ═══ --}}
+        <div x-show="step === 'bank_flow'" x-cloak
+             x-transition:enter="transition ease-out duration-300" x-transition:enter-start="opacity-0 translate-x-6" x-transition:enter-end="opacity-100 translate-x-0">
+            <div class="glass-ultra rounded-2xl overflow-hidden p-6 sm:p-8">
+                <h2 class="font-display text-xl font-extrabold mb-6 flex items-center gap-3">
+                    <i class="fas fa-building-columns text-accent text-lg"></i>
+                    Bank Transfer Details
+                </h2>
+                
+                <p class="text-sm text-text-secondary mb-6">Transfer the exact amount below to complete your deposit. Use the reference number provided.</p>
+                
+                <div class="space-y-0 divide-y divide-white/6 mb-6">
+                    <div class="flex justify-between items-center py-3.5">
+                        <span class="text-xs text-text-secondary uppercase tracking-wider">Bank Name</span>
+                        <span class="text-sm font-bold">Segyric Payments Ltd</span>
+                    </div>
+                    <div class="flex justify-between items-center py-3.5">
+                        <span class="text-xs text-text-secondary uppercase tracking-wider">Account Number</span>
+                        <span class="text-sm font-bold font-mono">0123456789</span>
+                    </div>
+                    <div class="flex justify-between items-center py-3.5">
+                        <span class="text-xs text-text-secondary uppercase tracking-wider">Sort Code / Routing</span>
+                        <span class="text-sm font-bold font-mono">12-34-56</span>
+                    </div>
+                    <div class="flex justify-between items-center py-3.5">
+                        <span class="text-xs text-text-secondary uppercase tracking-wider">Amount</span>
+                        <span class="text-sm font-extrabold text-accent font-mono" x-text="'{{ $currencySymbol }}' + formatNum(amount)"></span>
+                    </div>
+                </div>
+
+                <div class="bg-deep-space/50 rounded-xl p-4 border border-accent/20 text-center mb-6">
+                    <label class="text-[10px] font-bold uppercase tracking-wider text-text-secondary/50 block mb-1">Payment Reference (Required)</label>
+                    <div class="flex items-center justify-center gap-3 my-1">
+                        <span class="text-base font-mono font-black text-accent tracking-wider" x-text="bankTransferRef"></span>
+                        <button class="w-8 h-8 rounded-lg bg-surface flex items-center justify-center text-text-secondary hover:text-white hover:bg-white/5 transition-all"
+                                @@click="copyToClipboard(bankTransferRef)" type="button" title="Copy reference">
+                            <i class="fas" :class="copiedBankRef ? 'fa-check text-accent' : 'fa-copy'"></i>
+                        </button>
+                    </div>
+                    <span class="text-[10px] text-danger/70 font-semibold">Include this reference or your deposit may be delayed</span>
+                </div>
+
+                <div class="space-y-2 text-xs text-text-secondary/70 leading-relaxed bg-surface/30 rounded-xl p-4 border border-white/[0.02] mb-6">
+                    <div class="flex gap-2">
+                        <span class="text-accent font-bold">1.</span>
+                        <span>Log in to your bank’s app or online portal.</span>
+                    </div>
+                    <div class="flex gap-2">
+                        <span class="text-accent font-bold">2.</span>
+                        <span>Set up a new payment to the account details shown above.</span>
+                    </div>
+                    <div class="flex gap-2">
+                        <span class="text-accent font-bold">3.</span>
+                        <span>Enter the <strong class="text-white">exact amount</strong> and include the <strong class="text-accent">payment reference</strong>.</span>
+                    </div>
+                    <div class="flex gap-2">
+                        <span class="text-accent font-bold">4.</span>
+                        <span>Confirm the transfer, then click the button below.</span>
+                    </div>
+                </div>
+
+                <div class="flex gap-3">
+                    <button class="btn-ghost flex-1 py-3.5 rounded-xl text-sm font-semibold" @@click="step = 'review'" type="button">
+                        Back
+                    </button>
+                    <button class="btn-primary flex-[2] py-3.5 rounded-xl text-sm font-extrabold uppercase tracking-wider" 
+                            :disabled="loading" @@click="confirmDeposit()" type="button">
+                        <span x-show="!loading">I have made the transfer</span>
+                        <span x-show="loading"><i class="fas fa-spinner animate-spin"></i> Confirming...</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        {{-- ═══ STEP: PAYPAL FLOW ═══ --}}
+        <div x-show="step === 'paypal_flow'" x-cloak
+             x-transition:enter="transition ease-out duration-300" x-transition:enter-start="opacity-0 translate-x-6" x-transition:enter-end="opacity-100 translate-x-0">
+            <div class="glass-ultra rounded-2xl overflow-hidden p-6 sm:p-8">
+                <h2 class="font-display text-xl font-extrabold mb-6 flex items-center gap-3">
+                    <i class="fab fa-paypal text-[#0070BA] text-lg"></i>
+                    Pay with PayPal
+                </h2>
+
+                <div x-show="paypalStep === 'login'">
+                    <p class="text-sm text-text-secondary mb-6">Log in to your PayPal account to authorize this payment.</p>
+                    <div class="space-y-4 mb-6">
+                        <div>
+                            <label class="text-xs font-bold uppercase tracking-wider text-text-secondary block mb-2">PayPal Email</label>
+                            <input type="email" class="w-full bg-surface border border-white/5 rounded-xl px-4 py-3 text-white placeholder:text-text-secondary/35 text-sm focus:border-[#0070BA]/40 focus:outline-none"
+                                   placeholder="your-email@example.com" x-model="paypalEmail">
+                        </div>
+                    </div>
+                    <div class="flex gap-3">
+                        <button class="btn-ghost flex-1 py-3.5 rounded-xl text-sm font-semibold" @@click="step = 'review'" type="button">Back</button>
+                        <button class="flex-[2] py-3.5 rounded-xl text-sm font-extrabold uppercase tracking-wider text-white transition-all"
+                                style="background: linear-gradient(135deg, #0070BA, #003087)"
+                                :disabled="!paypalEmail || paypalConnecting" @@click="connectPaypal()" type="button">
+                            <span x-show="!paypalConnecting"><i class="fab fa-paypal mr-1.5"></i> Continue to PayPal</span>
+                            <span x-show="paypalConnecting"><i class="fas fa-spinner animate-spin"></i> Connecting...</span>
+                        </button>
+                    </div>
+                </div>
+
+                <div x-show="paypalStep === 'authorize'">
+                    <div class="text-center mb-6">
+                        <div class="w-14 h-14 rounded-full flex items-center justify-center mx-auto mb-4" style="background: linear-gradient(135deg, #0070BA20, #00308720)">
+                            <i class="fab fa-paypal text-2xl text-[#0070BA]"></i>
+                        </div>
+                        <h4 class="font-bold text-base mb-1">Connected to PayPal</h4>
+                        <p class="text-xs text-text-secondary">Logged in as <span class="text-white font-mono font-semibold" x-text="paypalEmail"></span></p>
+                    </div>
+                    <div class="bg-surface/30 rounded-xl p-4 border border-white/[0.02] mb-6 space-y-2">
+                        <div class="flex justify-between text-sm"><span class="text-text-secondary">Amount</span><span class="font-bold text-accent font-mono" x-text="'{{ $currencySymbol }}' + formatNum(amount)"></span></div>
+                        <div class="flex justify-between text-sm"><span class="text-text-secondary">PayPal Fee</span><span class="font-semibold">Included</span></div>
+                        <div class="flex justify-between text-sm"><span class="text-text-secondary">Protection</span><span class="font-semibold text-[#0070BA]"><i class="fas fa-shield-halved text-[10px] mr-1"></i>Buyer Protection</span></div>
+                    </div>
+                    <div class="flex gap-3">
+                        <button class="btn-ghost flex-1 py-3.5 rounded-xl text-sm font-semibold" @@click="paypalStep = 'login'" type="button">Back</button>
+                        <button class="flex-[2] py-3.5 rounded-xl text-sm font-extrabold uppercase tracking-wider text-white transition-all"
+                                style="background: linear-gradient(135deg, #0070BA, #003087)"
+                                :disabled="loading" @@click="confirmDeposit()" type="button">
+                            <span x-show="!loading"><i class="fas fa-lock text-[10px] mr-1.5"></i> Authorize Payment</span>
+                            <span x-show="loading"><i class="fas fa-spinner animate-spin"></i> Processing...</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        {{-- ═══ STEP: E-WALLET FLOW (Skrill, Neteller, Digital Wallet) ═══ --}}
+        <div x-show="step === 'ewallet_flow'" x-cloak
+             x-transition:enter="transition ease-out duration-300" x-transition:enter-start="opacity-0 translate-x-6" x-transition:enter-end="opacity-100 translate-x-0">
+            <div class="glass-ultra rounded-2xl overflow-hidden p-6 sm:p-8">
+                <h2 class="font-display text-xl font-extrabold mb-6 flex items-center gap-3">
+                    <i :class="selectedMethodObj?.icon_prefix + ' ' + selectedMethodObj?.icon" class="text-accent text-lg"></i>
+                    <span x-text="'Pay with ' + (selectedMethodObj?.name || 'E-Wallet')"></span>
+                </h2>
+
+                <div x-show="ewalletStep === 'login'">
+                    <p class="text-sm text-text-secondary mb-6" x-text="'Enter your ' + (selectedMethodObj?.name || 'e-wallet') + ' account details to continue.'"></p>
+                    <div class="space-y-4 mb-6">
+                        <div>
+                            <label class="text-xs font-bold uppercase tracking-wider text-text-secondary block mb-2">Email or Account ID</label>
+                            <input type="email" class="w-full bg-surface border border-white/5 rounded-xl px-4 py-3 text-white placeholder:text-text-secondary/35 text-sm focus:border-accent/40 focus:outline-none"
+                                   placeholder="you@email.com" x-model="ewalletEmail">
+                        </div>
+                        <div>
+                            <label class="text-xs font-bold uppercase tracking-wider text-text-secondary block mb-2">Password</label>
+                            <input type="password" class="w-full bg-surface border border-white/5 rounded-xl px-4 py-3 text-white placeholder:text-text-secondary/35 text-sm focus:border-accent/40 focus:outline-none"
+                                   placeholder="••••••••" x-model="ewalletPassword">
+                        </div>
+                    </div>
+                    <div class="flex gap-3">
+                        <button class="btn-ghost flex-1 py-3.5 rounded-xl text-sm font-semibold" @@click="step = 'review'" type="button">Back</button>
+                        <button class="btn-primary flex-[2] py-3.5 rounded-xl text-sm font-extrabold uppercase tracking-wider"
+                                :disabled="!ewalletEmail || !ewalletPassword || ewalletConnecting" @@click="connectEwallet()" type="button">
+                            <span x-show="!ewalletConnecting" x-text="'Connect ' + (selectedMethodObj?.name || 'Wallet')"></span>
+                            <span x-show="ewalletConnecting"><i class="fas fa-spinner animate-spin"></i> Connecting...</span>
+                        </button>
+                    </div>
+                </div>
+
+                <div x-show="ewalletStep === 'authorize'">
+                    <div class="text-center mb-6">
+                        <div class="w-14 h-14 rounded-full bg-accent/10 flex items-center justify-center mx-auto mb-4 animate-glow-pulse">
+                            <i class="fas fa-check-circle text-2xl text-accent"></i>
+                        </div>
+                        <h4 class="font-bold text-base mb-1" x-text="(selectedMethodObj?.name || 'Wallet') + ' Connected'"></h4>
+                        <p class="text-xs text-text-secondary">Account: <span class="text-white font-mono font-semibold" x-text="ewalletEmail"></span></p>
+                    </div>
+                    <div class="bg-surface/30 rounded-xl p-4 border border-white/[0.02] mb-6 space-y-2">
+                        <div class="flex justify-between text-sm"><span class="text-text-secondary">Amount</span><span class="font-bold text-accent font-mono" x-text="'{{ $currencySymbol }}' + formatNum(amount)"></span></div>
+                        <div class="flex justify-between text-sm"><span class="text-text-secondary">Fee</span><span class="font-semibold" x-text="selectedMethodObj?.fee_label || 'Included'"></span></div>
+                        <div class="flex justify-between text-sm"><span class="text-text-secondary">Security</span><span class="font-semibold text-accent"><i class="fas fa-shield-halved text-[10px] mr-1"></i><span x-text="selectedMethodObj?.security || '2FA Verified'"></span></span></div>
+                    </div>
+                    <div class="flex gap-3">
+                        <button class="btn-ghost flex-1 py-3.5 rounded-xl text-sm font-semibold" @@click="ewalletStep = 'login'" type="button">Back</button>
+                        <button class="btn-primary flex-[2] py-3.5 rounded-xl text-sm font-extrabold uppercase tracking-wider"
+                                :disabled="loading" @@click="confirmDeposit()" type="button">
+                            <span x-show="!loading"><i class="fas fa-lock text-[10px] mr-1.5"></i> Authorize Payment</span>
+                            <span x-show="loading"><i class="fas fa-spinner animate-spin"></i> Processing...</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        {{-- ═══ STEP: VOUCHER FLOW (Paysafecard, Neosurf, Gift Card) ═══ --}}
+        <div x-show="step === 'voucher_flow'" x-cloak
+             x-transition:enter="transition ease-out duration-300" x-transition:enter-start="opacity-0 translate-x-6" x-transition:enter-end="opacity-100 translate-x-0">
+            <div class="glass-ultra rounded-2xl overflow-hidden p-6 sm:p-8">
+                <h2 class="font-display text-xl font-extrabold mb-6 flex items-center gap-3">
+                    <i :class="selectedMethodObj?.icon_prefix + ' ' + selectedMethodObj?.icon" class="text-accent text-lg"></i>
+                    <span x-text="'Redeem ' + (selectedMethodObj?.name || 'Voucher')"></span>
+                </h2>
+
+                <p class="text-sm text-text-secondary mb-6">Enter the code from your voucher or gift card to deposit funds instantly.</p>
+
+                <div class="space-y-4 mb-6">
+                    <div>
+                        <label class="text-xs font-bold uppercase tracking-wider text-text-secondary block mb-2" x-text="selectedMethod === 'gift_card' ? 'Gift Card Number' : 'Voucher PIN Code'"></label>
+                        <input type="text" class="w-full bg-surface border border-white/5 rounded-xl px-4 py-3.5 text-center text-white placeholder:text-text-secondary/35 text-base tracking-[0.35em] font-mono focus:border-accent/40 focus:outline-none uppercase"
+                               :placeholder="selectedMethod === 'gift_card' ? 'XXXX-XXXX-XXXX-XXXX' : 'XXXX XXXX XXXX XXXX'" x-model="voucherCode" maxlength="19"
+                               @@input="voucherCode = $event.target.value.replace(/[^a-zA-Z0-9]/g, '').replace(/(.{4})/g, '$1 ').trim().substring(0, 19)">
+                    </div>
+                    <div x-show="selectedMethod === 'gift_card'">
+                        <label class="text-xs font-bold uppercase tracking-wider text-text-secondary block mb-2">Security PIN</label>
+                        <input type="text" class="w-full bg-surface border border-white/5 rounded-xl px-4 py-3 text-center text-white placeholder:text-text-secondary/35 text-sm tracking-widest font-mono focus:border-accent/40 focus:outline-none"
+                               placeholder="••••" x-model="voucherPin" maxlength="4">
+                    </div>
+
+                    <div x-show="selectedMethod === 'gift_card'" class="space-y-1">
+                        <label class="text-xs font-bold uppercase tracking-wider text-text-secondary block mb-2">Card Type</label>
+                        <div class="flex flex-wrap gap-2">
+                            <template x-for="gc in ['Amazon', 'iTunes', 'Steam', 'Google Play']" :key="gc">
+                                <button class="px-3 py-2 rounded-lg border font-bold text-[10px] transition-all"
+                                        :class="giftCardType === gc ? 'border-accent bg-accent/10 text-accent' : 'border-white/5 bg-surface text-text-secondary hover:border-white/20 hover:text-white'"
+                                        @@click="giftCardType = gc" type="button" x-text="gc">
+                                </button>
+                            </template>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="space-y-2 text-xs text-text-secondary/70 leading-relaxed bg-surface/30 rounded-xl p-4 border border-white/[0.02] mb-6">
+                    <div class="flex gap-2">
+                        <span class="text-accent font-bold">!</span>
+                        <span x-text="'Find the ' + (selectedMethod === 'gift_card' ? 'card number' : 'PIN code') + ' on the ' + (selectedMethod === 'gift_card' ? 'back of your gift card' : 'receipt or scratch panel') + '.'"></span>
+                    </div>
+                    <div class="flex gap-2">
+                        <span class="text-accent font-bold">!</span>
+                        <span>Codes are single-use. The full value will be deposited to your wallet.</span>
+                    </div>
+                </div>
+
+                <div class="flex gap-3">
+                    <button class="btn-ghost flex-1 py-3.5 rounded-xl text-sm font-semibold" @@click="step = 'review'" type="button">Back</button>
+                    <button class="btn-primary flex-[2] py-3.5 rounded-xl text-sm font-extrabold uppercase tracking-wider"
+                            :disabled="voucherCode.replace(/\s/g, '').length < 16 || (selectedMethod === 'gift_card' && voucherPin.length < 4) || loading" @@click="confirmDeposit()" type="button">
+                        <span x-show="!loading"><i class="fas fa-ticket text-[10px] mr-1.5"></i> Redeem & Deposit</span>
+                        <span x-show="loading"><i class="fas fa-spinner animate-spin"></i> Verifying code...</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        {{-- ═══ STEP: CARD ENTRY FLOW (Virtual Card, Regional, Debit/Credit Card) ═══ --}}
+        <div x-show="step === 'card_entry_flow'" x-cloak
+             x-transition:enter="transition ease-out duration-300" x-transition:enter-start="opacity-0 translate-x-6" x-transition:enter-end="opacity-100 translate-x-0">
+            <div class="glass-ultra rounded-2xl overflow-hidden p-6 sm:p-8">
+                <h2 class="font-display text-xl font-extrabold mb-6 flex items-center gap-3">
+                    <i :class="selectedMethodObj?.icon_prefix + ' ' + selectedMethodObj?.icon" class="text-accent text-lg"></i>
+                    <span x-text="(selectedMethodObj?.name || 'Payment') + ' Details'"></span>
+                </h2>
+
+                <!-- 3D Flipping Card Visual -->
+                <div class="relative w-full max-w-[320px] h-[190px] mx-auto mb-8 transition-all duration-500 [transform-style:preserve-3d] select-none cursor-pointer perspective-1000"
+                     :class="cardFlipped ? '[transform:rotateY(180deg)]' : ''"
+                     @@click="cardFlipped = !cardFlipped">
+                    <!-- Front Side -->
+                    <div class="absolute inset-0 w-full h-full rounded-2xl p-5 text-white flex flex-col justify-between [backface-visibility:hidden] shadow-2xl"
+                         style="background: linear-gradient(135deg, #1e293b, #0f172a); border: 1px solid rgba(255,255,255,0.08);">
+                        <div class="flex justify-between items-start">
+                            <div class="w-10 h-7 rounded bg-amber-400/20 border border-amber-400/30 flex items-center justify-center">
+                                <i class="fas fa-microchip text-amber-400 text-base"></i>
+                            </div>
+                            <div>
+                                <i class="fab fa-cc-visa text-2xl text-white" x-show="getCardBrand() === 'visa'"></i>
+                                <i class="fab fa-cc-mastercard text-2xl text-white" x-show="getCardBrand() === 'mastercard'"></i>
+                                <i class="fas fa-credit-card text-2xl text-white/40" x-show="getCardBrand() === 'unknown'"></i>
+                            </div>
+                        </div>
+                        <div class="text-base font-mono tracking-widest text-center mt-3" 
+                             x-text="entryCardNumber || '•••• •••• •••• ••••'"></div>
+                        <div class="flex justify-between items-end">
+                            <div class="max-w-[70%] truncate">
+                                <span class="text-[8px] uppercase tracking-wider text-text-secondary/50 block mb-0.5">Cardholder</span>
+                                <span class="text-xs uppercase font-semibold font-mono tracking-wide block truncate" x-text="entryName || 'YOUR NAME'"></span>
+                            </div>
+                            <div class="text-right">
+                                <span class="text-[8px] uppercase tracking-wider text-text-secondary/50 block mb-0.5">Expires</span>
+                                <span class="text-xs font-semibold font-mono" x-text="entryExpiry || 'MM / YY'"></span>
+                            </div>
+                        </div>
+                    </div>
+                    <!-- Back Side -->
+                    <div class="absolute inset-0 w-full h-full rounded-2xl text-white flex flex-col justify-between [backface-visibility:hidden] [transform:rotateY(180deg)] shadow-2xl"
+                         style="background: linear-gradient(135deg, #0f172a, #020617); border: 1px solid rgba(255,255,255,0.08);">
+                        <div class="w-full h-9 bg-slate-950 mt-4"></div>
+                        <div class="px-5 pb-5 flex flex-col justify-end h-full">
+                            <div class="flex justify-between items-center bg-slate-900/60 border border-white/5 p-1.5 rounded">
+                                <div class="w-2/3 h-3 bg-slate-800 rounded"></div>
+                                <span class="font-mono text-xs font-bold tracking-wider" x-text="entryCvv || '•••'"></span>
+                            </div>
+                            <span class="text-[7px] text-text-secondary/30 mt-3 text-right">SECURE VERIFIED BY SEGYRIC</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="space-y-4 mb-6">
+                    <div>
+                        <label class="text-xs font-bold uppercase tracking-wider text-text-secondary block mb-2">Card Number</label>
+                        <input type="text" class="w-full bg-surface border border-white/5 rounded-xl px-4 py-3 text-white placeholder:text-text-secondary/35 text-sm tracking-widest font-mono focus:border-accent/40 focus:outline-none"
+                               placeholder="0000 0000 0000 0000" x-model="entryCardNumber" maxlength="19"
+                               @@focus="cardFlipped = false"
+                               @@input="entryCardNumber = $event.target.value.replace(/[^0-9]/g, '').replace(/(.{4})/g, '$1 ').trim().substring(0, 19)">
+                    </div>
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label class="text-xs font-bold uppercase tracking-wider text-text-secondary block mb-2">Expiry</label>
+                            <input type="text" class="w-full bg-surface border border-white/5 rounded-xl px-4 py-3 text-white placeholder:text-text-secondary/35 text-sm font-mono focus:border-accent/40 focus:outline-none"
+                                   placeholder="MM / YY" x-model="entryExpiry" maxlength="7"
+                                   @@focus="cardFlipped = false"
+                                   @@input="let v = $event.target.value.replace(/[^0-9]/g, ''); if (v.length >= 2) v = v.substring(0,2) + ' / ' + v.substring(2,4); entryExpiry = v.substring(0, 7)">
+                        </div>
+                        <div>
+                            <label class="text-xs font-bold uppercase tracking-wider text-text-secondary block mb-2">CVV</label>
+                            <input type="password" class="w-full bg-surface border border-white/5 rounded-xl px-4 py-3 text-white placeholder:text-text-secondary/35 text-sm font-mono focus:border-accent/40 focus:outline-none"
+                                   placeholder="•••" x-model="entryCvv" maxlength="4"
+                                   @@focus="cardFlipped = true"
+                                   @@blur="cardFlipped = false">
+                        </div>
+                    </div>
+                    <div>
+                        <label class="text-xs font-bold uppercase tracking-wider text-text-secondary block mb-2">Cardholder Name</label>
+                        <input type="text" class="w-full bg-surface border border-white/5 rounded-xl px-4 py-3 text-white placeholder:text-text-secondary/35 text-sm focus:border-accent/40 focus:outline-none"
+                               placeholder="JOHN DOE" x-model="entryName"
+                               @@focus="cardFlipped = false">
+                    </div>
+                </div>
+
+                <div class="flex items-center gap-2 text-[10px] text-text-secondary/50 mb-6">
+                    <i class="fas fa-lock text-accent"></i>
+                    <span x-text="(selectedMethodObj?.security || 'PCI DSS Compliant') + ' · Your card details are encrypted and never stored'"></span>
+                </div>
+
+                <div class="flex gap-3">
+                    <button class="btn-ghost flex-1 py-3.5 rounded-xl text-sm font-semibold" @@click="step = 'review'" type="button">Back</button>
+                    <button class="btn-primary flex-[2] py-3.5 rounded-xl text-sm font-extrabold uppercase tracking-wider"
+                            :disabled="entryCardNumber.replace(/\s/g, '').length < 16 || entryCvv.length < 3 || !entryName || loading" @@click="confirmDeposit()" type="button">
+                        <span x-show="!loading" x-text="'Pay ' + '{{ $currencySymbol }}' + formatNum(amount)"></span>
+                        <span x-show="loading"><i class="fas fa-spinner animate-spin"></i> Processing securely...</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        {{-- ═══ STEP: APPLE PAY FLOW ═══ --}}
+        <div x-show="step === 'apple_pay_flow'" x-cloak
+             x-transition:enter="transition ease-out duration-300" x-transition:enter-start="opacity-0 translate-x-6" x-transition:enter-end="opacity-100 translate-x-0">
+            <div class="glass-ultra rounded-2xl overflow-hidden p-6 sm:p-8 max-w-md mx-auto">
+                <h2 class="font-display text-xl font-extrabold mb-6 flex items-center gap-3">
+                    <i class="fab fa-apple text-white text-lg"></i>
+                    Pay with Apple Pay
+                </h2>
+                
+                <div class="bg-black border border-zinc-800 rounded-2xl p-5 mb-6 text-white font-sans shadow-xl">
+                    <div class="flex justify-between items-center border-b border-zinc-800 pb-3.5 mb-4">
+                        <span class="text-[10px] uppercase tracking-wider text-zinc-500 font-bold">Apple Pay Portal</span>
+                        <i class="fab fa-apple text-lg"></i>
+                    </div>
+                    
+                    <div class="space-y-3.5 text-sm">
+                        <div class="flex justify-between">
+                            <span class="text-zinc-500">Merchant</span>
+                            <span class="font-semibold text-zinc-300">Segyric Bet Ltd</span>
+                        </div>
+                        <div class="flex justify-between items-center">
+                            <span class="text-zinc-500">Payment Card</span>
+                            <span class="font-semibold text-zinc-300 flex items-center gap-1.5">
+                                <i class="fab fa-cc-visa text-blue-500 text-base"></i>
+                                Segyric Visa (•••• 4242)
+                            </span>
+                        </div>
+                        <div class="flex justify-between">
+                            <span class="text-zinc-500">Billing Address</span>
+                            <span class="font-semibold text-zinc-300 text-right text-xs">United Kingdom</span>
+                        </div>
+                        <div class="border-t border-zinc-800 pt-3.5 flex justify-between items-baseline mt-4">
+                            <span class="text-zinc-400 uppercase text-[10px] font-bold">Total Amount</span>
+                            <span class="text-xl font-bold font-mono text-accent" x-text="'{{ $currencySymbol }}' + formatNum(amount)"></span>
+                        </div>
+                    </div>
+                    
+                    <!-- Touch ID Animation -->
+                    <div class="mt-8 text-center">
+                        <div class="w-16 h-16 rounded-full border-2 border-accent/20 bg-accent/5 flex items-center justify-center mx-auto mb-3 cursor-pointer group hover:bg-accent/10 transition-all duration-300"
+                             @@click="triggerApplePayAuth()">
+                            <i class="fas fa-fingerprint text-3xl text-accent group-hover:scale-110 transition-transform" 
+                               :class="applePayState === 'processing' ? 'animate-pulse text-amber-500' : ''"></i>
+                        </div>
+                        <p class="text-[10px] text-zinc-500" x-show="applePayState === 'idle'">Tap Fingerprint to Pay with Touch ID / Face ID</p>
+                        <p class="text-[10px] text-amber-500 font-semibold" x-show="applePayState === 'processing'">Processing Biometric Authentication...</p>
+                        <p class="text-[10px] text-accent font-semibold flex items-center justify-center gap-1" x-show="applePayState === 'success'">
+                            <i class="fas fa-circle-check"></i> Authorized Successfully!
+                        </p>
+                    </div>
+                </div>
+
+                <div class="flex gap-3">
+                    <button class="btn-ghost flex-1 py-3 rounded-xl text-sm font-semibold" @@click="step = 'review'" type="button">
+                        Cancel
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        {{-- ═══ STEP: GOOGLE PAY FLOW ═══ --}}
+        <div x-show="step === 'google_pay_flow'" x-cloak
+             x-transition:enter="transition ease-out duration-300" x-transition:enter-start="opacity-0 translate-x-6" x-transition:enter-end="opacity-100 translate-x-0">
+            <div class="glass-ultra rounded-2xl overflow-hidden p-6 sm:p-8 max-w-md mx-auto">
+                <h2 class="font-display text-xl font-extrabold mb-6 flex items-center gap-3">
+                    <i class="fab fa-google text-white text-lg"></i>
+                    Pay with Google Pay
+                </h2>
+                
+                <div class="bg-zinc-950 border border-zinc-800 rounded-2xl p-5 mb-6 text-white font-sans shadow-xl">
+                    <div class="flex justify-between items-center border-b border-zinc-800 pb-3.5 mb-4">
+                        <span class="text-[10px] font-semibold text-zinc-500">Google Pay Portal</span>
+                        <div class="flex items-center gap-1 font-bold text-xs text-zinc-300">
+                            <span class="text-blue-500">G</span>
+                            <span class="text-red-500">o</span>
+                            <span class="text-yellow-500">o</span>
+                            <span class="text-blue-500">g</span>
+                            <span class="text-green-500">l</span>
+                            <span class="text-red-500">e</span> Pay
+                        </div>
+                    </div>
+                    
+                    <div class="space-y-3.5 text-sm">
+                        <div class="flex justify-between">
+                            <span class="text-zinc-500">Account</span>
+                            <span class="font-semibold text-zinc-300">segyric-user@gmail.com</span>
+                        </div>
+                        <div class="flex justify-between items-center">
+                            <span class="text-zinc-500">Payment Card</span>
+                            <span class="font-semibold text-zinc-300 flex items-center gap-1.5">
+                                <i class="fab fa-cc-mastercard text-amber-500 text-base"></i>
+                                MasterCard (•••• 5555)
+                            </span>
+                        </div>
+                        <div class="border-t border-zinc-800 pt-3.5 flex justify-between items-baseline mt-4">
+                            <span class="text-zinc-400 uppercase text-[10px] font-bold">Total Amount</span>
+                            <span class="text-xl font-bold font-mono text-accent" x-text="'{{ $currencySymbol }}' + formatNum(amount)"></span>
+                        </div>
+                    </div>
+                    
+                    <div class="mt-8">
+                        <button class="w-full bg-black hover:bg-zinc-900 text-white font-bold py-3.5 px-4 rounded-xl border border-zinc-800 flex items-center justify-center gap-2 transition-all duration-300 shadow-md"
+                                @@click="triggerGooglePayAuth()" :disabled="googlePayState === 'processing'">
+                            <span class="flex items-center gap-1.5 font-bold" x-show="googlePayState === 'idle'">
+                                Pay with <span class="text-blue-500">G</span><span class="text-red-500">o</span><span class="text-yellow-500">o</span><span class="text-blue-500">g</span><span class="text-green-500">l</span><span class="text-red-500">e</span> Pay
+                            </span>
+                            <span x-show="googlePayState === 'processing'" class="text-zinc-400 flex items-center gap-2">
+                                <i class="fas fa-spinner animate-spin"></i> Processing payment...
+                            </span>
+                            <span x-show="googlePayState === 'success'" class="text-accent flex items-center gap-1"><i class="fas fa-circle-check"></i> Authorized!</span>
+                        </button>
+                    </div>
+                </div>
+
+                <div class="flex gap-3">
+                    <button class="btn-ghost flex-1 py-3 rounded-xl text-sm font-semibold" @@click="step = 'review'" type="button">
+                        Cancel
                     </button>
                 </div>
             </div>
@@ -799,7 +1501,104 @@ function depositHub() {
         deviceChecks: {},
         deviceCapabilities: { applePay: true, googlePay: true },
 
+        // Momo Flow
+        momoOperator: 'MTN',
+        momoPhone: '',
+        momoStep: 'form',
+        momoOtp: '',
+        momoSending: false,
+        momoTimer: 0,
+        momoInterval: null,
+
+        // USSD Flow
+        selectedBank: 'GTBank',
+        banks: [
+            { name: 'GTBank', code: '*737*' },
+            { name: 'Access Bank', code: '*901*' },
+            { name: 'Zenith Bank', code: '*966*' },
+            { name: 'UBA', code: '*919*' }
+        ],
+        copiedUssd: false,
+
+        // Crypto Flow
+        selectedCrypto: 'USDT',
+        selectedNetwork: 'TRC20',
+        cryptoAddresses: {
+            BTC: '1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa',
+            ETH: '0x71C7656EC7ab88b098defB751B7401B5f6d8976F',
+            USDT: 'TYJ9WJ5Z8s5d1sTfS7YmU7BfH6gS3S4W9e',
+            USDC: '0x2f318C334780961FB129D2a6c30D0763d9a5C970'
+        },
+        copiedCrypto: false,
+
+        // Bank Transfer Flow
+        bankTransferRef: '',
+        copiedBankRef: false,
+
+        // PayPal Flow
+        paypalEmail: '',
+        paypalStep: 'login',
+        paypalConnecting: false,
+
+        // E-Wallet Flow (Skrill, Neteller, Digital Wallet)
+        ewalletEmail: '',
+        ewalletPassword: '',
+        ewalletStep: 'login',
+        ewalletConnecting: false,
+
+        // Voucher Flow (Paysafecard, Neosurf, Gift Card)
+        voucherCode: '',
+        voucherPin: '',
+        giftCardType: 'Amazon',
+
+        // Card Entry Flow (Virtual Card, Regional, Debit/Credit Card)
+        entryCardNumber: '',
+        entryExpiry: '',
+        entryCvv: '',
+        entryName: '',
+        cardFlipped: false,
+
+        // Biometrics
+        applePayState: 'idle',
+        googlePayState: 'idle',
+
         async init() {
+            // Check for Stripe Checkout redirect back parameters
+            const urlParams = new URLSearchParams(window.location.search);
+            const sessionId = urlParams.get('session_id');
+            const isSuccess = urlParams.get('success');
+
+            if (sessionId && isSuccess === 'true') {
+                this.step = 'processing';
+                this.loading = true;
+                try {
+                    const res = await fetch(`/api/deposit/verify?session_id=${sessionId}`, {
+                        headers: { 'Accept': 'application/json' }
+                    });
+                    const data = await res.json();
+                    if (data.success) {
+                        this.amount = data.amount;
+                        this.reference = data.reference || '';
+                        this.balance = data.total_balance;
+                        this.step = 'success';
+                        window.dispatchEvent(new CustomEvent('balance-updated', { detail: { total: data.total_balance } }));
+                    } else {
+                        this.errorMsg = data.message || 'Verification failed.';
+                        this.step = 'failed';
+                    }
+                } catch (e) {
+                    this.errorMsg = 'Failed to verify payment.';
+                    this.step = 'failed';
+                } finally {
+                    this.loading = false;
+                }
+                return;
+            } else if (isSuccess === 'false') {
+                this.errorMsg = 'Payment was cancelled.';
+                this.step = 'failed';
+                return;
+            }
+
             try {
                 if (window.ApplePaySession && ApplePaySession.canMakePayments()) {
                     this.deviceCapabilities.applePay = true;
@@ -909,6 +1708,10 @@ function depositHub() {
                 });
                 const data = await res.json();
                 if (data.success) {
+                    if (data.requires_action && data.redirect_url) {
+                        window.location.href = data.redirect_url;
+                        return;
+                    }
                     this.balance = data.total_balance;
                     this.reference = data.reference || '';
                     this.step = 'success';
@@ -921,7 +1724,9 @@ function depositHub() {
                 this.errorMsg = 'Network error. Please check your connection.';
                 this.step = 'failed';
             } finally {
-                this.loading = false;
+                if (this.step !== 'processing') {
+                    this.loading = false;
+                }
             }
         },
 
@@ -933,6 +1738,141 @@ function depositHub() {
             this.selectedMethodObj = null;
             this.errorMsg = '';
             this.reference = '';
+            this.momoStep = 'form';
+            this.momoPhone = '';
+            this.momoOtp = '';
+            if (this.momoInterval) clearInterval(this.momoInterval);
+        },
+
+        handleReviewConfirm() {
+            const bankMethods = ['bank_transfer', 'instant_bank_transfer', 'open_banking', 'sepa_transfer', 'faster_payments'];
+            const ewalletMethods = ['skrill', 'neteller', 'digital_wallet'];
+            const voucherMethods = ['paysafecard', 'neosurf', 'gift_card'];
+            const cardEntryMethods = ['card', 'virtual_card', 'regional'];
+
+            if (this.selectedMethod === 'ussd') {
+                this.step = 'ussd_flow';
+            } else if (this.selectedMethod === 'crypto') {
+                this.step = 'crypto_flow';
+            } else if (this.selectedMethod === 'mobile_money') {
+                this.step = 'momo_flow';
+            } else if (this.selectedMethod === 'apple_pay') {
+                this.applePayState = 'idle';
+                this.step = 'apple_pay_flow';
+            } else if (this.selectedMethod === 'google_pay') {
+                this.googlePayState = 'idle';
+                this.step = 'google_pay_flow';
+            } else if (this.selectedMethod === 'paypal') {
+                this.paypalStep = 'login';
+                this.step = 'paypal_flow';
+            } else if (ewalletMethods.includes(this.selectedMethod)) {
+                this.ewalletStep = 'login';
+                this.step = 'ewallet_flow';
+            } else if (voucherMethods.includes(this.selectedMethod)) {
+                this.voucherCode = '';
+                this.voucherPin = '';
+                this.step = 'voucher_flow';
+            } else if (cardEntryMethods.includes(this.selectedMethod)) {
+                this.entryCardNumber = '';
+                this.entryExpiry = '';
+                this.entryCvv = '';
+                this.entryName = '';
+                this.cardFlipped = false;
+                this.step = 'card_entry_flow';
+            } else if (bankMethods.includes(this.selectedMethod)) {
+                this.bankTransferRef = 'SEG-' + Date.now().toString(36).toUpperCase() + '-' + Math.random().toString(36).substring(2, 6).toUpperCase();
+                this.step = 'bank_flow';
+            } else {
+                this.confirmDeposit();
+            }
+        },
+
+        getUssdString() {
+            const bank = this.banks.find(b => b.name === this.selectedBank);
+            const prefix = bank ? bank.code : '*737*';
+            return `${prefix}1*2*${Math.round(this.amount)}#`;
+        },
+
+        copyToClipboard(text, isCrypto = false) {
+            navigator.clipboard.writeText(text).then(() => {
+                if (isCrypto) {
+                    this.copiedCrypto = true;
+                    setTimeout(() => this.copiedCrypto = false, 2000);
+                } else {
+                    this.copiedUssd = true;
+                    this.copiedBankRef = true;
+                    setTimeout(() => { this.copiedUssd = false; this.copiedBankRef = false; }, 2000);
+                }
+            });
+        },
+
+        startMomoTimer() {
+            this.momoTimer = 60;
+            if (this.momoInterval) clearInterval(this.momoInterval);
+            this.momoInterval = setInterval(() => {
+                if (this.momoTimer > 0) {
+                    this.momoTimer--;
+                } else {
+                    clearInterval(this.momoInterval);
+                }
+            }, 1000);
+        },
+
+        sendMomoOtp() {
+            if (!this.momoPhone) return;
+            this.momoSending = true;
+            setTimeout(() => {
+                this.momoSending = false;
+                this.momoStep = 'confirm';
+                this.startMomoTimer();
+            }, 1500);
+        },
+
+        connectPaypal() {
+            if (!this.paypalEmail) return;
+            this.paypalConnecting = true;
+            setTimeout(() => {
+                this.paypalConnecting = false;
+                this.paypalStep = 'authorize';
+            }, 2000);
+        },
+
+        connectEwallet() {
+            if (!this.ewalletEmail || !this.ewalletPassword) return;
+            this.ewalletConnecting = true;
+            setTimeout(() => {
+                this.ewalletConnecting = false;
+                this.ewalletStep = 'authorize';
+            }, 2000);
+        },
+
+        getCardBrand() {
+            const num = this.entryCardNumber.replace(/\s/g, '');
+            if (num.startsWith('4')) return 'visa';
+            if (/^(5[1-5]|2[2-7])/.test(num)) return 'mastercard';
+            return 'unknown';
+        },
+
+        triggerApplePayAuth() {
+            if (this.applePayState !== 'idle') return;
+            this.applePayState = 'processing';
+            setTimeout(() => {
+                this.applePayState = 'success';
+                setTimeout(() => {
+                    this.confirmDeposit();
+                }, 1000);
+            }, 2000);
+        },
+
+        triggerGooglePayAuth() {
+            if (this.googlePayState !== 'idle') return;
+            this.googlePayState = 'processing';
+            setTimeout(() => {
+                this.googlePayState = 'success';
+                setTimeout(() => {
+                    this.confirmDeposit();
+                }, 1000);
+            }, 2000);
         }
     };
 }

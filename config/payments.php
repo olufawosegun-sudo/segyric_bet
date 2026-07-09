@@ -20,7 +20,7 @@ return [
     'providers' => [
         'stripe' => [
             'class' => \App\Services\Payments\Providers\StripeCardProvider::class,
-            'supports' => ['card', 'apple_pay', 'google_pay'],
+            'supports' => ['card', 'apple_pay', 'google_pay', 'bank_transfer', 'instant_bank_transfer'],
             'regions' => ['*'],
         ],
         'open_banking' => [

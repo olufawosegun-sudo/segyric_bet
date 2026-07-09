@@ -25,6 +25,7 @@ class User extends Authenticatable
     protected $fillable = [
         'username',
         'full_name',
+        'name',
         'email',
         'password',
         'google_id',
@@ -33,9 +34,20 @@ class User extends Authenticatable
         'phone',
         'country',
         'currency',
+        // SECURITY: role, status, wallet_balance, two_factor_secret removed from fillable
+        // to prevent privilege escalation via mass assignment
+    ];
+
+    /**
+     * The attributes that should be guarded from mass assignment.
+     *
+     * @var list<string>
+     */
+    protected $guarded = [
         'role',
         'status',
         'wallet_balance',
+        'two_factor_secret',
     ];
 
     /**
@@ -46,6 +58,7 @@ class User extends Authenticatable
     protected $hidden = [
         'password',
         'remember_token',
+        'two_factor_secret',
     ];
 
     /**

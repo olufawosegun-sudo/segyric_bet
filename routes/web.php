@@ -39,6 +39,7 @@ Route::middleware('auth')->group(function () {
 
     // Legacy Wallet — Deposit & Balance (kept for backward compat)
     Route::post('/deposit', [DashboardController::class, 'deposit'])->name('deposit');
+    Route::get('/api/deposit/verify', [DashboardController::class, 'verifyDeposit'])->name('api.deposit.verify');
     Route::post('/withdraw', [DashboardController::class, 'withdraw'])->name('api.withdraw');
     Route::get('/api/balance', [DashboardController::class, 'getBalance'])->name('api.balance');
 
@@ -53,11 +54,11 @@ Route::middleware('auth')->group(function () {
         Route::get('/history', fn () => view('livewire.wallet.history-page'))->name('history');
     });
 
-    // Admin Panel (Section 18)
+    // Admin Panel (Section 18) - Protected by admin middleware
     Route::get('/admin', function () {
         $user = auth()->user();
         return view('admin.dashboard', compact('user'));
-    })->name('admin.dashboard');
+    })->name('admin.dashboard')->middleware('admin');
 });
 
 // ─── Webhooks (No auth — verified by provider signature) ──
@@ -65,6 +66,8 @@ Route::post('/webhooks/{provider}', [WebhookController::class, 'handle'])
     ->name('webhooks.handle')
     ->middleware('throttle:120,1');
 
-// API endpoint for live matches
-Route::get('/api/live-matches', [DashboardController::class, 'getLiveMatches'])->name('api.live-matches');
+// API endpoint for live matches (public - with rate limiting)
+Route::get('/api/live-matches', [DashboardController::class, 'getLiveMatches'])
+    ->name('api.live-matches')
+    ->middleware('throttle:60,1'); // 60 requests per minute
 

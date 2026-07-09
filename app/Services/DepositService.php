@@ -111,17 +111,13 @@ class DepositService
             // Transition based on provider result
             if ($result->isRequiresAction()) {
                 $deposit->requires_action_url = $result->redirectUrl;
-                $deposit->save();
                 $this->stateMachine->transitionDeposit($deposit, DepositStatus::RequiresAction);
             } elseif ($result->isProcessing()) {
-                $deposit->save();
                 $this->stateMachine->transitionDeposit($deposit, DepositStatus::Processing);
             } elseif ($result->success) {
-                $deposit->save();
                 $this->stateMachine->transitionDeposit($deposit, DepositStatus::Processing);
                 $this->completeDeposit($deposit);
             } else {
-                $deposit->save();
                 $this->stateMachine->transitionDeposit(
                     $deposit,
                     DepositStatus::Failed,

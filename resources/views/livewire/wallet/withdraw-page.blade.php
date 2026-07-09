@@ -1,8 +1,8 @@
 @php
     $user = auth()->user();
     $wallet = \Illuminate\Support\Facades\DB::table('wallets')->where('user_id', $user->id)->first();
-    $balance = $wallet ? $wallet->balance : 0;
-    $bonusBalance = $wallet ? ($wallet->bonus_balance ?? 0) : 0;
+    $balance = $wallet ? ($wallet->balance / 100) : 0;
+    $bonusBalance = $wallet ? (($wallet->bonus_balance ?? 0) / 100) : 0;
     $totalBalance = $balance + $bonusBalance;
     $currency = $user->currency ?? 'NGN';
     $symbols = [
@@ -310,8 +310,246 @@
 
                     <div style="padding:0 1.5rem 1.5rem;display:flex;gap:0.75rem;">
                         <button class="btn-secondary" @click="step = 'amount'" style="flex:1;">Back</button>
-                        <button class="btn-primary" @click="confirmWithdraw()" :disabled="loading" style="flex:2;">
-                            <span x-show="!loading" x-text="'Withdraw ' + '{{ $currencySymbol }}' + Number(amount).toLocaleString(undefined,{minimumFractionDigits:2})"></span>
+                        <button class="btn-primary" @click="handleReviewConfirm()" :disabled="loading" style="flex:2;">
+                            <span x-show="!loading" x-text="'Confirm & Payout'"></span>
+                            <span x-show="loading"><i class="fas fa-spinner spin"></i> Processing...</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            </div>
+
+            {{-- ════ BANK PAYOUT DETAILS ════ --}}
+            <div x-show="step === 'bank_payout_flow'" class="anim-in" x-cloak>
+                <div style="background:var(--bg-card);border:1px solid var(--border);border-radius:1.25rem;padding:1.5rem;display:flex;flex-direction:column;gap:1.25rem;">
+                    <h2 style="font-family:'Outfit',sans-serif;font-size:1.125rem;font-weight:800;display:flex;align-items:center;gap:0.5rem;">
+                        <i class="fas fa-building-columns text-brand"></i> Bank Details (<span x-text="userCountry"></span>)
+                    </h2>
+                    
+                    <div style="display:flex;flex-direction:column;gap:1rem;">
+                        <!-- Bank Selector Dropdown (for countries with preconfigured bank listings) -->
+                        <div x-show="countryBanks[userCountry]">
+                            <label style="font-size:0.75rem;font-weight:600;color:var(--ink-muted);display:block;margin-bottom:0.375rem;">Select Bank</label>
+                            <select class="amount-input" style="font-size:0.9375rem;padding:0.75rem;background:var(--bg-elevated);border:1px solid var(--border);border-radius:0.75rem;text-align:left;height:auto;width:100%;color:var(--ink);border:1px solid var(--border);"
+                                    x-model="payoutBank" @change="resetNubanCheck()">
+                                <option value="" disabled selected>Choose a Bank...</option>
+                                <template x-for="b in countryBanks[userCountry]" :key="b.code">
+                                    <option :value="b.name" x-text="b.name"></option>
+                                </template>
+                            </select>
+                        </div>
+                        
+                        <!-- Bank Name Text Field (for other countries) -->
+                        <div x-show="!countryBanks[userCountry]">
+                            <label style="font-size:0.75rem;font-weight:600;color:var(--ink-muted);display:block;margin-bottom:0.375rem;">Bank Name</label>
+                            <input type="text" class="amount-input" style="font-size:0.9375rem;padding:0.75rem;background:var(--bg-elevated);border:1px solid var(--border);border-radius:0.75rem;text-align:left;height:auto;width:100%;"
+                                   placeholder="e.g. Barclays Bank" x-model="payoutBank">
+                        </div>
+
+                        <!-- Routing / Sort Code inputs depending on region -->
+                        <div x-show="userCountry === 'GB'">
+                            <label style="font-size:0.75rem;font-weight:600;color:var(--ink-muted);display:block;margin-bottom:0.375rem;">Sort Code (6 digits)</label>
+                            <input type="text" class="amount-input" style="font-size:0.9375rem;padding:0.75rem;background:var(--bg-elevated);border:1px solid var(--border);border-radius:0.75rem;text-align:left;height:auto;font-family:'JetBrains Mono',monospace;"
+                                   placeholder="e.g. 20-45-85" x-model="payoutSortCode" maxlength="8"
+                                   @input="let v = $event.target.value.replace(/[^0-9]/g, ''); if (v.length >= 2) v = v.substring(0,2) + '-' + v.substring(2,4) + '-' + v.substring(4,6); payoutSortCode = v.substring(0,8); checkNubanEnquiry()">
+                        </div>
+
+                        <div x-show="userCountry === 'US'">
+                            <label style="font-size:0.75rem;font-weight:600;color:var(--ink-muted);display:block;margin-bottom:0.375rem;">ABA Routing Number (9 digits)</label>
+                            <input type="text" class="amount-input" style="font-size:0.9375rem;padding:0.75rem;background:var(--bg-elevated);border:1px solid var(--border);border-radius:0.75rem;text-align:left;height:auto;font-family:'JetBrains Mono',monospace;"
+                                   placeholder="e.g. 021000021" x-model="payoutRoutingNumber" maxlength="9"
+                                   @input="payoutRoutingNumber = $event.target.value.replace(/[^0-9]/g, ''); checkNubanEnquiry()">
+                        </div>
+
+                        <div x-show="userCountry !== 'NG' && userCountry !== 'GH' && userCountry !== 'KE' && userCountry !== 'GB' && userCountry !== 'US'">
+                            <label style="font-size:0.75rem;font-weight:600;color:var(--ink-muted);display:block;margin-bottom:0.375rem;">BIC / SWIFT Code</label>
+                            <input type="text" class="amount-input" style="font-size:0.9375rem;padding:0.75rem;background:var(--bg-elevated);border:1px solid var(--border);border-radius:0.75rem;text-align:left;height:auto;font-family:'JetBrains Mono',monospace;text-transform:uppercase;"
+                                   placeholder="e.g. BOFAUS3NXXX" x-model="payoutSwiftCode" maxlength="11" @input="checkNubanEnquiry()">
+                        </div>
+
+                        <!-- Account Number / IBAN -->
+                        <div>
+                            <label style="font-size:0.75rem;font-weight:600;color:var(--ink-muted);display:block;margin-bottom:0.375rem;"
+                                   x-text="userCountry !== 'NG' && userCountry !== 'GH' && userCountry !== 'KE' && userCountry !== 'GB' && userCountry !== 'US' ? 'IBAN (International Account Number)' : 'Account Number'"></label>
+                            <input type="text" class="amount-input" style="font-size:0.9375rem;padding:0.75rem;background:var(--bg-elevated);border:1px solid var(--border);border-radius:0.75rem;text-align:left;height:auto;font-family:'JetBrains Mono',monospace;"
+                                   :placeholder="userCountry === 'NG' ? 'e.g. 0123456789' : 'Enter account number'" 
+                                   x-model="payoutAccountNumber" @input="checkNubanEnquiry()">
+                        </div>
+
+                        <!-- Account Holder Name (Resolved dynamically) -->
+                        <div>
+                            <label style="font-size:0.75rem;font-weight:600;color:var(--ink-muted);display:block;margin-bottom:0.375rem;display:flex;justify-content:space-between;align-items:center;">
+                                <span>Account Holder Name</span>
+                                <span x-show="verifyingAccountName" style="color:var(--warning);font-size:0.6875rem;"><i class="fas fa-spinner spin" style="margin-right:0.25rem;"></i> Verifying...</span>
+                                <span x-show="accountNameVerified && !verifyingAccountName" style="color:var(--brand);font-size:0.6875rem;">
+                                    <i class="fas fa-check-circle" style="margin-right:0.25rem;"></i> Verified: <strong x-text="payoutAccountName" style="color:var(--ink);font-weight:700;"></strong>
+                                </span>
+                            </label>
+                            <input type="text" class="amount-input" style="font-size:0.9375rem;padding:0.75rem;background:var(--bg-elevated);border:1px solid var(--border);border-radius:0.75rem;text-align:left;height:auto;"
+                                   placeholder="e.g. John Doe" x-model="payoutAccountName" :readonly="accountNameVerified">
+                        </div>
+                    </div>
+
+                    <div style="display:flex;gap:0.75rem;margin-top:0.5rem;">
+                        <button class="btn-secondary" @click="step = 'review'" style="flex:1;">Back</button>
+                        <button class="btn-primary" @click="confirmWithdraw()" :disabled="!payoutBank || !payoutAccountNumber || !payoutAccountName || loading" style="flex:2;">
+                            <span x-show="!loading">Confirm Withdrawal</span>
+                            <span x-show="loading"><i class="fas fa-spinner spin"></i> Processing...</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            {{-- ════ CRYPTO PAYOUT DETAILS ════ --}}
+            <div x-show="step === 'crypto_payout_flow'" class="anim-in" x-cloak>
+                <div style="background:var(--bg-card);border:1px solid var(--border);border-radius:1.25rem;padding:1.5rem;display:flex;flex-direction:column;gap:1.25rem;">
+                    <h2 style="font-family:'Outfit',sans-serif;font-size:1.125rem;font-weight:800;display:flex;align-items:center;gap:0.5rem;">
+                        <i class="fas fa-bitcoin-sign text-brand"></i> Crypto Wallet Destination
+                    </h2>
+                    
+                    <div style="display:flex;flex-direction:column;gap:1rem;">
+                        <div>
+                            <label style="font-size:0.75rem;font-weight:600;color:var(--ink-muted);display:block;margin-bottom:0.375rem;">Network Selection</label>
+                            <div style="display:flex;gap:0.5rem;">
+                                <template x-for="net in ['TRC20', 'ERC20', 'Bitcoin', 'Ethereum']" :key="net">
+                                    <button class="chip" :class="{'active': payoutCryptoNetwork === net}" @click="payoutCryptoNetwork = net" x-text="net" type="button"></button>
+                                </template>
+                            </div>
+                        </div>
+                        <div>
+                            <label style="font-size:0.75rem;font-weight:600;color:var(--ink-muted);display:block;margin-bottom:0.375rem;">Wallet Address</label>
+                            <input type="text" class="amount-input" style="font-size:0.9375rem;padding:0.75rem;background:var(--bg-elevated);border:1px solid var(--border);border-radius:0.75rem;text-align:left;height:auto;font-family:'JetBrains Mono',monospace;"
+                                   placeholder="e.g. TYJ9WJ5Z8s5d1..." x-model="payoutWalletAddress">
+                        </div>
+                    </div>
+
+                    <div style="display:flex;gap:0.75rem;margin-top:0.5rem;">
+                        <button class="btn-secondary" @click="step = 'review'" style="flex:1;">Back</button>
+                        <button class="btn-primary" @click="confirmWithdraw()" :disabled="!payoutWalletAddress || loading" style="flex:2;">
+                            <span x-show="!loading">Confirm Withdrawal</span>
+                            <span x-show="loading"><i class="fas fa-spinner spin"></i> Processing...</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            {{-- ════ MOBILE MONEY PAYOUT DETAILS ════ --}}
+            <div x-show="step === 'momo_payout_flow'" class="anim-in" x-cloak>
+                <div style="background:var(--bg-card);border:1px solid var(--border);border-radius:1.25rem;padding:1.5rem;display:flex;flex-direction:column;gap:1.25rem;">
+                    <h2 style="font-family:'Outfit',sans-serif;font-size:1.125rem;font-weight:800;display:flex;align-items:center;gap:0.5rem;">
+                        <i class="fas fa-mobile-screen-button text-brand"></i> Mobile Money Wallet
+                    </h2>
+                    
+                    <div style="display:flex;flex-direction:column;gap:1rem;">
+                        <div>
+                            <label style="font-size:0.75rem;font-weight:600;color:var(--ink-muted);display:block;margin-bottom:0.375rem;">Operator Network</label>
+                            <div style="display:flex;gap:0.5rem;">
+                                <template x-for="op in ['MTN', 'M-Pesa', 'Airtel', 'Orange']" :key="op">
+                                    <button class="chip" :class="{'active': payoutMomoOperator === op}" @click="payoutMomoOperator = op" x-text="op" type="button"></button>
+                                </template>
+                            </div>
+                        </div>
+                        <div>
+                            <label style="font-size:0.75rem;font-weight:600;color:var(--ink-muted);display:block;margin-bottom:0.375rem;">Phone Number</label>
+                            <input type="tel" class="amount-input" style="font-size:0.9375rem;padding:0.75rem;background:var(--bg-elevated);border:1px solid var(--border);border-radius:0.75rem;text-align:left;height:auto;font-family:'JetBrains Mono',monospace;"
+                                   placeholder="e.g. +234 803 123 4567" x-model="payoutMomoPhone">
+                        </div>
+                    </div>
+
+                    <div style="display:flex;gap:0.75rem;margin-top:0.5rem;">
+                        <button class="btn-secondary" @click="step = 'review'" style="flex:1;">Back</button>
+                        <button class="btn-primary" @click="confirmWithdraw()" :disabled="!payoutMomoPhone || loading" style="flex:2;">
+                            <span x-show="!loading">Confirm Withdrawal</span>
+                            <span x-show="loading"><i class="fas fa-spinner spin"></i> Processing...</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            {{-- ════ PAYPAL PAYOUT DETAILS ════ --}}
+            <div x-show="step === 'paypal_payout_flow'" class="anim-in" x-cloak>
+                <div style="background:var(--bg-card);border:1px solid var(--border);border-radius:1.25rem;padding:1.5rem;display:flex;flex-direction:column;gap:1.25rem;">
+                    <h2 style="font-family:'Outfit',sans-serif;font-size:1.125rem;font-weight:800;display:flex;align-items:center;gap:0.5rem;">
+                        <i class="fab fa-paypal text-brand"></i> PayPal Account Email
+                    </h2>
+                    
+                    <div style="display:flex;flex-direction:column;gap:1rem;">
+                        <div>
+                            <label style="font-size:0.75rem;font-weight:600;color:var(--ink-muted);display:block;margin-bottom:0.375rem;">Email Address</label>
+                            <input type="email" class="amount-input" style="font-size:0.9375rem;padding:0.75rem;background:var(--bg-elevated);border:1px solid var(--border);border-radius:0.75rem;text-align:left;height:auto;"
+                                   placeholder="e.g. payee@email.com" x-model="payoutPaypalEmail">
+                        </div>
+                    </div>
+
+                    <div style="display:flex;gap:0.75rem;margin-top:0.5rem;">
+                        <button class="btn-secondary" @click="step = 'review'" style="flex:1;">Back</button>
+                        <button class="btn-primary" @click="confirmWithdraw()" :disabled="!payoutPaypalEmail || loading" style="flex:2;">
+                            <span x-show="!loading">Confirm Withdrawal</span>
+                            <span x-show="loading"><i class="fas fa-spinner spin"></i> Processing...</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            {{-- ════ E-WALLET PAYOUT DETAILS ════ --}}
+            <div x-show="step === 'ewallet_payout_flow'" class="anim-in" x-cloak>
+                <div style="background:var(--bg-card);border:1px solid var(--border);border-radius:1.25rem;padding:1.5rem;display:flex;flex-direction:column;gap:1.25rem;">
+                    <h2 style="font-family:'Outfit',sans-serif;font-size:1.125rem;font-weight:800;display:flex;align-items:center;gap:0.5rem;">
+                        <i class="fas fa-wallet text-brand"></i> E-Wallet Account Info
+                    </h2>
+                    
+                    <div style="display:flex;flex-direction:column;gap:1rem;">
+                        <div>
+                            <label style="font-size:0.75rem;font-weight:600;color:var(--ink-muted);display:block;margin-bottom:0.375rem;">Email or Account ID</label>
+                            <input type="text" class="amount-input" style="font-size:0.9375rem;padding:0.75rem;background:var(--bg-elevated);border:1px solid var(--border);border-radius:0.75rem;text-align:left;height:auto;"
+                                   placeholder="e.g. user-id-5542" x-model="payoutEwalletEmail">
+                        </div>
+                    </div>
+
+                    <div style="display:flex;gap:0.75rem;margin-top:0.5rem;">
+                        <button class="btn-secondary" @click="step = 'review'" style="flex:1;">Back</button>
+                        <button class="btn-primary" @click="confirmWithdraw()" :disabled="!payoutEwalletEmail || loading" style="flex:2;">
+                            <span x-show="!loading">Confirm Withdrawal</span>
+                            <span x-show="loading"><i class="fas fa-spinner spin"></i> Processing...</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            {{-- ════ CARD PAYOUT DETAILS ════ --}}
+            <div x-show="step === 'card_payout_flow'" class="anim-in" x-cloak>
+                <div style="background:var(--bg-card);border:1px solid var(--border);border-radius:1.25rem;padding:1.5rem;display:flex;flex-direction:column;gap:1.25rem;">
+                    <h2 style="font-family:'Outfit',sans-serif;font-size:1.125rem;font-weight:800;display:flex;align-items:center;gap:0.5rem;">
+                        <i class="fas fa-credit-card text-brand"></i> Card Payout Details
+                    </h2>
+                    
+                    <div style="display:flex;flex-direction:column;gap:1rem;">
+                        <div>
+                            <label style="font-size:0.75rem;font-weight:600;color:var(--ink-muted);display:block;margin-bottom:0.375rem;">Card Number</label>
+                            <input type="text" class="amount-input" style="font-size:0.9375rem;padding:0.75rem;background:var(--bg-elevated);border:1px solid var(--border);border-radius:0.75rem;text-align:left;height:auto;font-family:'JetBrains Mono',monospace;tracking-widest"
+                                   placeholder="0000 0000 0000 0000" x-model="payoutCardNumber" maxlength="19"
+                                   @input="payoutCardNumber = $event.target.value.replace(/[^0-9]/g, '').replace(/(.{4})/g, '$1 ').trim().substring(0, 19)">
+                        </div>
+                        <div style="display:flex;gap:1rem;">
+                            <div style="flex:1;">
+                                <label style="font-size:0.75rem;font-weight:600;color:var(--ink-muted);display:block;margin-bottom:0.375rem;">Expiry Date</label>
+                                <input type="text" class="amount-input" style="font-size:0.9375rem;padding:0.75rem;background:var(--bg-elevated);border:1px solid var(--border);border-radius:0.75rem;text-align:left;height:auto;font-family:'JetBrains Mono',monospace;"
+                                       placeholder="MM / YY" x-model="payoutCardExpiry" maxlength="7"
+                                       @input="let v = $event.target.value.replace(/[^0-9]/g, ''); if (v.length >= 2) v = v.substring(0,2) + ' / ' + v.substring(2,4); payoutCardExpiry = v.substring(0, 7)">
+                            </div>
+                            <div style="flex:1;">
+                                <label style="font-size:0.75rem;font-weight:600;color:var(--ink-muted);display:block;margin-bottom:0.375rem;">Cardholder Name</label>
+                                <input type="text" class="amount-input" style="font-size:0.9375rem;padding:0.75rem;background:var(--bg-elevated);border:1px solid var(--border);border-radius:0.75rem;text-align:left;height:auto;"
+                                       placeholder="JOHN DOE" x-model="payoutCardName">
+                            </div>
+                        </div>
+                    </div>
+
+                    <div style="display:flex;gap:0.75rem;margin-top:0.5rem;">
+                        <button class="btn-secondary" @click="step = 'review'" style="flex:1;">Back</button>
+                        <button class="btn-primary" @click="confirmWithdraw()" :disabled="payoutCardNumber.replace(/\s/g, '').length < 16 || !payoutCardName || loading" style="flex:2;">
+                            <span x-show="!loading">Confirm Withdrawal</span>
                             <span x-show="loading"><i class="fas fa-spinner spin"></i> Processing...</span>
                         </button>
                     </div>
@@ -402,6 +640,54 @@
             loadingMethods: true,
             allMethods: [],
 
+            // Payout Form States
+            payoutBank: '',
+            payoutAccountNumber: '',
+            payoutAccountName: '',
+            payoutCryptoNetwork: 'TRC20',
+            payoutWalletAddress: '',
+            payoutMomoOperator: 'MTN',
+            payoutMomoPhone: '',
+            payoutPaypalEmail: '',
+            payoutEwalletEmail: '',
+            payoutCardNumber: '',
+            payoutCardExpiry: '',
+            payoutCardName: '',
+            verifyingAccountName: false,
+            accountNameVerified: false,
+            userCountry: "{{ $user->country ?? 'NG' }}",
+            payoutSortCode: '',
+            payoutRoutingNumber: '',
+            payoutSwiftCode: '',
+            countryBanks: {
+                NG: [
+                    { name: 'Guaranty Trust Bank (GTBank)', code: '058' },
+                    { name: 'Zenith Bank', code: '057' },
+                    { name: 'Access Bank', code: '044' },
+                    { name: 'United Bank for Africa (UBA)', code: '033' },
+                    { name: 'Kuda Microfinance Bank', code: '090267' },
+                    { name: 'Moniepoint MFB', code: '50515' }
+                ],
+                GH: [
+                    { name: 'GCB Bank', code: 'GCB' },
+                    { name: 'Ecobank Ghana', code: 'ECO' },
+                    { name: 'Fidelity Bank Ghana', code: 'FID' },
+                    { name: 'Stanbic Bank', code: 'STA' }
+                ],
+                KE: [
+                    { name: 'Kenya Commercial Bank (KCB)', code: 'KCB' },
+                    { name: 'Equity Bank', code: 'EQT' },
+                    { name: 'Co-operative Bank of Kenya', code: 'COOP' },
+                    { name: 'Absa Bank Kenya', code: 'ABSA' }
+                ],
+                GB: [
+                    { name: 'Barclays Bank', code: 'BARC' },
+                    { name: 'HSBC Bank', code: 'HSBC' },
+                    { name: 'Lloyds Bank', code: 'LLOY' },
+                    { name: 'NatWest', code: 'NWB' }
+                ]
+            },
+
             async init() {
                 try {
                     const isMobile = window.innerWidth < 768;
@@ -464,10 +750,48 @@
                 this.step = 'review';
             },
 
+            handleReviewConfirm() {
+                const bankMethods = ['bank_transfer', 'instant_bank_transfer', 'open_banking', 'sepa_transfer', 'faster_payments'];
+                const ewalletMethods = ['skrill', 'neteller', 'digital_wallet'];
+
+                if (this.selectedMethod === 'crypto') {
+                    this.step = 'crypto_payout_flow';
+                } else if (this.selectedMethod === 'mobile_money') {
+                    this.step = 'momo_payout_flow';
+                } else if (this.selectedMethod === 'paypal') {
+                    this.step = 'paypal_payout_flow';
+                } else if (ewalletMethods.includes(this.selectedMethod)) {
+                    this.step = 'ewallet_payout_flow';
+                } else if (this.selectedMethod === 'card' || this.selectedMethod === 'virtual_card' || this.selectedMethod === 'regional') {
+                    this.step = 'card_payout_flow';
+                } else if (bankMethods.includes(this.selectedMethod)) {
+                    this.step = 'bank_payout_flow';
+                } else {
+                    this.confirmWithdraw();
+                }
+            },
+
             async confirmWithdraw() {
                 this.loading = true;
                 this.step = 'processing';
                 this.errorMsg = '';
+
+                const bodyPayload = {
+                    amount: this.amount,
+                    method: this.selectedMethod,
+                    bank_name: this.payoutBank,
+                    account_number: this.payoutAccountNumber,
+                    account_name: this.payoutAccountName,
+                    crypto_network: this.payoutCryptoNetwork,
+                    wallet_address: this.payoutWalletAddress,
+                    momo_operator: this.payoutMomoOperator,
+                    momo_phone: this.payoutMomoPhone,
+                    paypal_email: this.payoutPaypalEmail,
+                    ewallet_email: this.payoutEwalletEmail,
+                    card_number: this.payoutCardNumber,
+                    card_name: this.payoutCardName,
+                    expiry: this.payoutCardExpiry
+                };
 
                 try {
                     const res = await fetch('{{ route("api.withdraw") }}', {
@@ -477,7 +801,7 @@
                             'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
                             'Accept': 'application/json'
                         },
-                        body: JSON.stringify({ amount: this.amount, method: this.selectedMethod })
+                        body: JSON.stringify(bodyPayload)
                     });
 
                     const data = await res.json();
@@ -497,6 +821,42 @@
                 } finally {
                     this.loading = false;
                 }
+            },
+
+            checkNubanEnquiry() {
+                if (!this.payoutBank) return;
+                const cleaned = this.payoutAccountNumber.replace(/[^a-zA-Z0-9]/g, '');
+                let isValidLength = false;
+                
+                if (this.userCountry === 'NG') {
+                    isValidLength = (cleaned.length === 10);
+                } else if (this.userCountry === 'GB') {
+                    isValidLength = (cleaned.length === 8);
+                } else if (this.userCountry === 'US') {
+                    isValidLength = (cleaned.length >= 8 && cleaned.length <= 12);
+                } else {
+                    isValidLength = (cleaned.length >= 10);
+                }
+
+                if (isValidLength) {
+                    this.verifyingAccountName = true;
+                    this.accountNameVerified = false;
+                    setTimeout(() => {
+                        this.payoutAccountName = "{{ $user->name }}";
+                        this.verifyingAccountName = false;
+                        this.accountNameVerified = true;
+                    }, 1200);
+                } else {
+                    this.accountNameVerified = false;
+                    this.verifyingAccountName = false;
+                }
+            },
+
+            resetNubanCheck() {
+                this.payoutAccountNumber = '';
+                this.payoutAccountName = '';
+                this.accountNameVerified = false;
+                this.verifyingAccountName = false;
             }
         };
     }

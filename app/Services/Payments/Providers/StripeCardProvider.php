@@ -29,13 +29,26 @@ class StripeCardProvider implements PaymentProviderInterface
             PaymentMethodType::Card,
             PaymentMethodType::ApplePay,
             PaymentMethodType::GooglePay,
+            PaymentMethodType::BankTransfer,
+            PaymentMethodType::InstantBankTransfer,
         ]);
     }
 
     public function createDeposit(DepositData $data): ProviderResult
     {
         try {
-            $stripe = new \Stripe\StripeClient(config('services.stripe.secret'));
+            $secret = config('services.stripe.secret') ?? '';
+            if (str_contains($secret, 'placeholder') || str_contains($secret, 'YOUR_SECRET_KEY') || empty($secret)) {
+                $ref = 'mock_pi_stripe_' . \Illuminate\Support\Str::random(16);
+                // Return a mock result for local development or testing with placeholder keys
+                return ProviderResult::requiresAction(
+                    providerReference: $ref,
+                    redirectUrl: route('wallet.deposit') . '?session_id=mock_cs_stripe_' . \Illuminate\Support\Str::random(16) . '&success=true',
+                    metadata: ['mock' => true]
+                );
+            }
+
+            $stripe = new \Stripe\StripeClient($secret);
 
             // Get or create Stripe customer for this user
             $user = \App\Models\User::findOrFail($data->userId);
@@ -55,50 +68,116 @@ class StripeCardProvider implements PaymentProviderInterface
                 ],
             ];
 
-            // If user selected a saved payment method
+            // If user selected a saved payment method, use direct PaymentIntent confirm
             if ($data->paymentMethodId) {
+                $params = [
+                    'amount' => $data->amount->toMinorUnits(),
+                    'currency' => strtolower($data->amount->currency),
+                    'customer' => $customerId,
+                    'confirmation_method' => 'manual',
+                    'confirm' => true,
+                    'metadata' => [
+                        'segyric_user_id' => $data->userId,
+                        'segyric_wallet_id' => $data->walletId,
+                        'idempotency_key' => $data->idempotencyKey,
+                    ],
+                ];
                 $method = PaymentMethod::findOrFail($data->paymentMethodId);
                 $params['payment_method'] = $method->token;
-                $params['confirm'] = true;
                 $params['return_url'] = route('wallet.deposit') . '?payment_intent={PAYMENT_INTENT_ID}';
+
+                $intent = $stripe->paymentIntents->create($params, [
+                    'idempotency_key' => $data->idempotencyKey,
+                ]);
+
+                // Determine result based on intent status
+                return match ($intent->status) {
+                    'requires_action', 'requires_source_action' => ProviderResult::requiresAction(
+                        providerReference: $intent->id,
+                        redirectUrl: $intent->next_action?->redirect_to_url?->url ?? '',
+                        metadata: [
+                            'client_secret' => $intent->client_secret,
+                            'status' => $intent->status,
+                        ],
+                    ),
+                    'requires_payment_method', 'requires_confirmation' => ProviderResult::processing(
+                        providerReference: $intent->id,
+                        metadata: [
+                            'client_secret' => $intent->client_secret,
+                            'status' => $intent->status,
+                        ],
+                    ),
+                    'processing' => ProviderResult::processing(
+                        providerReference: $intent->id,
+                        feeMinor: $this->calculateFee($data->amount->toMinorUnits()),
+                        metadata: ['status' => $intent->status],
+                    ),
+                    'succeeded' => ProviderResult::succeeded(
+                        providerReference: $intent->id,
+                        feeMinor: $this->calculateFee($data->amount->toMinorUnits()),
+                        metadata: ['status' => $intent->status],
+                    ),
+                    default => ProviderResult::failed(
+                        providerReference: $intent->id,
+                        reason: "Unexpected intent status: {$intent->status}",
+                    ),
+                };
             }
 
-            $intent = $stripe->paymentIntents->create($params, [
-                'idempotency_key' => $data->idempotencyKey,
-            ]);
-
-            // Determine result based on intent status
-            return match ($intent->status) {
-                'requires_action', 'requires_source_action' => ProviderResult::requiresAction(
-                    providerReference: $intent->id,
-                    redirectUrl: $intent->next_action?->redirect_to_url?->url ?? '',
-                    metadata: [
-                        'client_secret' => $intent->client_secret,
-                        'status' => $intent->status,
-                    ],
-                ),
-                'requires_payment_method', 'requires_confirmation' => ProviderResult::processing(
-                    providerReference: $intent->id,
-                    metadata: [
-                        'client_secret' => $intent->client_secret,
-                        'status' => $intent->status,
-                    ],
-                ),
-                'processing' => ProviderResult::processing(
-                    providerReference: $intent->id,
-                    feeMinor: $this->calculateFee($data->amount->toMinorUnits()),
-                    metadata: ['status' => $intent->status],
-                ),
-                'succeeded' => ProviderResult::succeeded(
-                    providerReference: $intent->id,
-                    feeMinor: $this->calculateFee($data->amount->toMinorUnits()),
-                    metadata: ['status' => $intent->status],
-                ),
-                default => ProviderResult::failed(
-                    providerReference: $intent->id,
-                    reason: "Unexpected intent status: {$intent->status}",
-                ),
+            // Determine Stripe payment_method_types based on the selected method
+            $stripeMethodTypes = match ($data->methodType) {
+                PaymentMethodType::BankTransfer,
+                PaymentMethodType::InstantBankTransfer => ['customer_balance'],
+                PaymentMethodType::ApplePay,
+                PaymentMethodType::GooglePay => ['card'],
+                default => ['card'],
             };
+
+            // Build Checkout Session params
+            $sessionParams = [
+                'payment_method_types' => $stripeMethodTypes,
+                'line_items' => [[
+                    'price_data' => [
+                        'currency' => strtolower($data->amount->currency),
+                        'product_data' => [
+                            'name' => 'Wallet Deposit',
+                        ],
+                        'unit_amount' => $data->amount->toMinorUnits(),
+                    ],
+                    'quantity' => 1,
+                ]],
+                'mode' => 'payment',
+                'success_url' => route('wallet.deposit') . '?session_id={CHECKOUT_SESSION_ID}&success=true',
+                'cancel_url' => route('wallet.deposit') . '?success=false',
+                'metadata' => [
+                    'segyric_user_id' => $data->userId,
+                    'segyric_wallet_id' => $data->walletId,
+                    'idempotency_key' => $data->idempotencyKey,
+                ],
+            ];
+
+            // For bank transfers via customer_balance, add payment_method_options
+            if (in_array('customer_balance', $stripeMethodTypes)) {
+                $sessionParams['payment_method_options'] = [
+                    'customer_balance' => [
+                        'funding_type' => 'bank_transfer',
+                        'bank_transfer' => [
+                            'type' => 'gb_bank_transfer',
+                        ],
+                    ],
+                ];
+                $sessionParams['customer'] = $customerId;
+            }
+
+            $session = $stripe->checkout->sessions->create($sessionParams);
+
+            return ProviderResult::requiresAction(
+                providerReference: $session->payment_intent ?? $session->id,
+                redirectUrl: $session->url,
+                metadata: [
+                    'session_id' => $session->id,
+                ]
+            );
         } catch (\Stripe\Exception\CardException $e) {
             return ProviderResult::failed(
                 providerReference: $e->getStripeParam() ?? 'unknown',

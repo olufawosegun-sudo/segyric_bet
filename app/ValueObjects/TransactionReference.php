@@ -22,17 +22,17 @@ final readonly class TransactionReference
 
     public static function forDeposit(): self
     {
-        return new self('SEG-DEP-' . date('Ymd') . '-' . strtoupper(Str::ulid()));
+        return new self('SEG-DEP-' . date('Ymd') . '-' . strtoupper((string) Str::ulid()));
     }
 
     public static function forWithdrawal(): self
     {
-        return new self('SEG-WDR-' . date('Ymd') . '-' . strtoupper(Str::ulid()));
+        return new self('SEG-WDR-' . date('Ymd') . '-' . strtoupper((string) Str::ulid()));
     }
 
     public static function forRefund(): self
     {
-        return new self('SEG-RFD-' . date('Ymd') . '-' . strtoupper(Str::ulid()));
+        return new self('SEG-RFD-' . date('Ymd') . '-' . strtoupper((string) Str::ulid()));
     }
 
     public static function fromString(string $value): self

@@ -121,11 +121,9 @@ class WithdrawalService
             }
 
             if ($result->isProcessing() || $result->success) {
-                $withdrawal->save();
                 $this->stateMachine->transitionWithdrawal($withdrawal, WithdrawalStatus::Processing);
             } else {
                 // Provider failed → re-credit wallet
-                $withdrawal->save();
                 $this->walletService->credit($wallet, $amount, "Withdrawal failed — refund {$withdrawal->reference}");
                 $this->stateMachine->transitionWithdrawal(
                     $withdrawal,
